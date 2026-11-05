@@ -1,6 +1,36 @@
 import Foundation
 
-/// A channel's latest 15 videos. Much lighter than InnerTube and has exact dates, but no durations.
+/// A channel's latest videos. The RSS feed first, which is light and has exact dates but no durations.
+/// It often fails for a while, with 404 and 500 errors, and then the channel's videos tab takes over.
+enum ChannelFeed {
+	private static let maxConcurrentRequests = 6
+
+	static func videos(channelID: String) async throws -> [Video] {
+		if let videos = try? await RSSFeedClient.videos(channelID: channelID) { return videos }
+		return try await InnerTubeClient.shared.latestVideos(channelID: channelID)
+	}
+
+	/// Latest videos of many channels, sorted by date. Channels that fail are skipped.
+	static func videos(channelIDs: [String]) async -> [Video] {
+		await withTaskGroup(of: [Video].self) { group in
+			var pending = channelIDs.makeIterator()
+			func addNext() {
+				guard let id = pending.next() else { return }
+				group.addTask { (try? await videos(channelID: id)) ?? [] }
+			}
+			for _ in 0..<maxConcurrentRequests { addNext() }
+
+			var all: [Video] = []
+			while let videos = await group.next() {
+				all += videos
+				addNext()
+			}
+			return InnerTubeParser.merged(all)
+		}
+	}
+}
+
+/// A channel's latest 15 videos, from its RSS feed.
 enum RSSFeedClient {
 	static func videos(channelID: String) async throws -> [Video] {
 		var components = URLComponents(string: "https://www.youtube.com/feeds/videos.xml")!
@@ -18,18 +48,6 @@ enum RSSFeedClient {
 		}
 		let parser = RSSParser(channelID: channelID)
 		return parser.parse(data)
-	}
-
-	/// Latest videos of many channels, sorted by date. Channels that fail are skipped.
-	static func videos(channelIDs: [String]) async -> [Video] {
-		await withTaskGroup(of: [Video].self) { group in
-			for id in channelIDs {
-				group.addTask { (try? await videos(channelID: id)) ?? [] }
-			}
-			var all: [Video] = []
-			for await videos in group { all += videos }
-			return InnerTubeParser.merged(all)
-		}
 	}
 }
 

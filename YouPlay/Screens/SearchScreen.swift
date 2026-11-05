@@ -11,6 +11,12 @@ struct SearchScreen: View {
 
 		NavigationStack(path: $router.searchPath) {
 			List {
+				if search.results.isEmpty && search.isSearching {
+					// Searches usually find a channel first, then its latest videos.
+					ChannelRowSkeleton()
+					SectionTitleSkeleton()
+					ForEach(0..<Metrics.skeletonVideoRows, id: \.self) { _ in VideoRowSkeleton() }
+				}
 				if let channel = search.results.topChannel {
 					channelRow(channel)
 					if !search.results.latestVideos.isEmpty {
@@ -33,9 +39,7 @@ struct SearchScreen: View {
 				}
 
 				if search.isLoadingMore {
-					ProgressView()
-						.frame(maxWidth: .infinity)
-						.contentRow(top: Spacing.lg, bottom: Spacing.lg)
+					VideoRowSkeleton()
 				}
 			}
 			// New results start from the top.
@@ -61,10 +65,8 @@ struct SearchScreen: View {
 
 	@ViewBuilder
 	private var emptyState: some View {
-		if search.results.isEmpty {
-			if search.isSearching {
-				ProgressView()
-			} else if let errorMessage = search.errorMessage {
+		if search.results.isEmpty && !search.isSearching {
+			if let errorMessage = search.errorMessage {
 				ContentUnavailableView("Ricerca non riuscita", systemImage: "wifi.exclamationmark", description: Text(errorMessage))
 			} else if search.searchedQuery.isEmpty {
 				ContentUnavailableView(

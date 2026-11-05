@@ -17,10 +17,9 @@ struct ChannelScreen: View {
 				VideoRow(video: video, showsChannel: false)
 					.onAppear { if video.id == page.videos.last?.id { page.loadMore() } }
 			}
-			if page.isLoading && channel != nil {
-				ProgressView()
-					.frame(maxWidth: .infinity)
-					.contentRow(top: Spacing.lg, bottom: Spacing.lg)
+			if page.isLoading {
+				// The first page fills the screen, a further one just adds a row at the end.
+				ForEach(0..<(page.videos.isEmpty ? Metrics.skeletonVideoRows : 1), id: \.self) { _ in VideoRowSkeleton() }
 			}
 		}
 		.contentList()
@@ -34,8 +33,6 @@ struct ChannelScreen: View {
 				} actions: {
 					Button("Riprova") { Task { await page.load(id: route.id) } }
 				}
-			} else if page.isLoading && channel == nil {
-				ProgressView()
 			}
 		}
 		// The header already shows the name: the bar only takes over once it has scrolled away.
@@ -64,7 +61,9 @@ struct ChannelScreen: View {
 
 	@ViewBuilder
 	private var header: some View {
-		if let channel {
+		if channel == nil && page.errorMessage == nil {
+			ChannelHeaderSkeleton()
+		} else if let channel {
 			VStack(alignment: .leading, spacing: Spacing.lg) {
 				HStack(spacing: Spacing.lg) {
 					Avatar(url: channel.avatarURL, size: Metrics.channelAvatar)
@@ -163,5 +162,26 @@ final class ChannelPageModel {
 			videos = InnerTubeParser.merged(videos + pages.flatMap(\.videos))
 			continuations = pages.compactMap(\.continuation)
 		}
+	}
+}
+
+/// Matches the channel page's header: avatar, name and subscribers, follow button, description.
+private struct ChannelHeaderSkeleton: View {
+	var body: some View {
+		VStack(alignment: .leading, spacing: Spacing.lg) {
+			HStack(spacing: Spacing.lg) {
+				Circle()
+					.fill(Palette.placeholder)
+					.frame(width: Metrics.channelAvatar, height: Metrics.channelAvatar)
+				VStack(alignment: .leading, spacing: Spacing.xs) {
+					SkeletonLine(font: Typography.channelName, fraction: 0.7)
+					SkeletonLine(font: Typography.metadata, fraction: 0.4)
+				}
+			}
+			Capsule()
+				.fill(Palette.placeholder)
+				.frame(height: Metrics.minimumTouchTarget)
+		}
+		.skeleton()
 	}
 }

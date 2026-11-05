@@ -73,6 +73,10 @@ enum Metrics {
 	/// How far a finger moves on the progress bar before it counts as a drag.
 	static let scrubMinimumDistance: CGFloat = 8
 	static let disabledOpacity = 0.4
+	static let skeletonDimmedOpacity = 0.5
+	/// Enough placeholder rows to fill a screen.
+	static let skeletonVideoRows = 4
+	static let skeletonRelatedRows = 2
 	static let shadowRadius: CGFloat = 12
 }
 
@@ -95,6 +99,9 @@ enum Motion {
 
 	/// How long "+10" stays on the video after a double tap.
 	static let skipFeedbackDuration: Duration = .milliseconds(700)
+
+	/// Placeholders fading in and out while content loads.
+	static let skeletonPulse = Animation.easeInOut(duration: 0.9)
 
 	/// How long the video's controls stay on screen while it plays.
 	static let controlsTimeout: Duration = .seconds(3)

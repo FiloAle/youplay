@@ -18,7 +18,7 @@ Goal: clean, clear, modern, minimal. It should feel like an app made by Apple.
 | `accent` | App tint: icons in toolbars and menus, buttons, selected tab, live badge | `systemRed` (the current YouPlay red) |
 | `background` | Screens, expanded player | `systemBackground` |
 | `surface` | Boxes on top of the background | `secondarySystemBackground` |
-| `placeholder` | Images still loading | `tertiarySystemFill` |
+| `placeholder` | Images and content still loading | `tertiarySystemFill` |
 | `textPrimary` | Titles, main text | `label` |
 | `textSecondary` | Metadata, descriptions | `secondaryLabel` |
 | `videoBackground` | Behind video, in both themes | black |
@@ -58,12 +58,13 @@ Every list uses `contentList()`, and every row `contentRow()` or `SectionTitle`,
 | `ExpandableText` | Long text in a box, collapsed to three lines |
 | `MoreMenuLabel`, `FirstLineMenu` | The "…" that opens a menu of secondary actions, alone or aligned to a title's first line |
 | `VideoControlButton` | Icon in a Liquid Glass circle, readable on top of any video; prominent for play and pause |
+| `VideoRowSkeleton`, `ChannelRowSkeleton`, `SectionTitleSkeleton`, `ExpandableTextSkeleton`, `SkeletonLine` | Placeholders shaped like the content they stand for, built from the same fonts and frames |
 | `ToastView` | Short confirmation at the top of the screen, clear of the tab bar and the mini player |
 | `CategoryMenu` | Picks a followed channel's category |
 
 ## Interaction rules
 
 - One primary action per row: tapping a video plays it. Everything else is in its "…" menu, which long press also opens.
-- Empty, loading and error states use `ContentUnavailableView` and `ProgressView`.
+- Content that's loading shows skeletons shaped like it, so nothing moves when it arrives. Empty and error states use `ContentUnavailableView`. `ProgressView` is only for actions and video buffering.
 - Destructive actions use the `.destructive` role, and are always reachable by swipe or menu, never as a standing button.
 - Only animate transform and opacity during the player transition, so it never triggers layout.

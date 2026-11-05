@@ -102,15 +102,7 @@ final class HomeFeedModel {
 	}
 
 	private nonisolated static func recentVideos(channelID: String) async -> [Video]? {
-		// One retry: the feed endpoint occasionally rejects bursts of requests.
-		let videos: [Video]
-		if let first = try? await RSSFeedClient.videos(channelID: channelID) {
-			videos = first
-		} else {
-			try? await Task.sleep(for: .milliseconds(500))
-			guard let second = try? await RSSFeedClient.videos(channelID: channelID) else { return nil }
-			videos = second
-		}
+		guard let videos = try? await ChannelFeed.videos(channelID: channelID) else { return nil }
 		let oldest = Date.now.addingTimeInterval(-recentWindow)
 		let recent = videos.filter { ($0.publishedAt ?? .distantPast) >= oldest }
 		return await VideoDetailsCache.shared.applyKnownDurations(to: recent)

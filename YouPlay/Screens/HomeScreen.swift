@@ -13,7 +13,13 @@ struct HomeScreen: View {
 		@Bindable var router = router
 
 		NavigationStack(path: $router.homePath) {
-			List(videos) { VideoRow(video: $0) }
+			List {
+				if videos.isEmpty && feed.isLoading && !subscriptions.channels.isEmpty {
+					ForEach(0..<Metrics.skeletonVideoRows, id: \.self) { _ in VideoRowSkeleton() }
+				} else {
+					ForEach(videos) { VideoRow(video: $0) }
+				}
+			}
 			.contentList()
 			.miniPlayerInset(player)
 			.refreshable { await feed.load(channelIDs: subscriptions.channels.map(\.id)) }
@@ -52,16 +58,12 @@ struct HomeScreen: View {
 				systemImage: "house",
 				description: Text("Segui qualche canale per vederne gli ultimi video qui.")
 			)
-		} else if videos.isEmpty {
-			if feed.isLoading {
-				ProgressView()
-			} else {
-				ContentUnavailableView(
-					"Nessun video recente",
-					systemImage: "play.rectangle",
-					description: Text("Qui trovi i video dell'ultima settimana.")
-				)
-			}
+		} else if videos.isEmpty && !feed.isLoading {
+			ContentUnavailableView(
+				"Nessun video recente",
+				systemImage: "play.rectangle",
+				description: Text("Qui trovi i video dell'ultima settimana.")
+			)
 		}
 	}
 

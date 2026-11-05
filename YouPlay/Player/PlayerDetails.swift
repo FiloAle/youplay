@@ -8,6 +8,10 @@ struct PlayerDetails: View {
 	@Environment(SubscriptionStore.self) private var subscriptions
 	@Environment(AppRouter.self) private var router
 	@State private var related: [Video] = []
+	@State private var isLoadingRelated = true
+	/// What `related` was loaded for. Full screen takes the page off screen, and its tasks run again on the way
+	/// back: the videos already there stay, rather than being fetched again.
+	@State private var relatedKey: RelatedKey?
 	@State private var fetchedChannel: Channel?
 
 	private static let maxRelatedVideos = 30
@@ -27,12 +31,15 @@ struct PlayerDetails: View {
 				SectionTitle(title: "Altro da \(relatedCategory ?? channel.name)")
 				// Within a single channel, repeating its name on every row adds nothing.
 				ForEach(related) { VideoRow(video: $0, showsChannel: relatedCategory != nil) }
+			} else if isLoadingRelated {
+				SectionTitleSkeleton()
+				ForEach(0..<Metrics.skeletonRelatedRows, id: \.self) { _ in VideoRowSkeleton() }
 			}
 		}
 		.contentMargins(.bottom, Spacing.xl, for: .scrollContent)
 		.id(video.id)
 		.task(id: video.channelID) { await loadChannel() }
-		.task(id: RelatedKey(videoID: video.id, channelIDs: relatedChannelIDs)) { await loadRelated() }
+		.task(id: currentRelatedKey) { await loadRelated(for: currentRelatedKey) }
 	}
 
 	private var titleBlock: some View {
@@ -73,12 +80,7 @@ struct PlayerDetails: View {
 				ExpandableText(text: description)
 			}
 		} else {
-			Text(verbatim: "")
-				.font(Typography.body)
-				.lineLimit(ExpandableText.collapsedLines, reservesSpace: true)
-				.frame(maxWidth: .infinity)
-				.padding(Spacing.md)
-				.background(Palette.surface, in: .rect(cornerRadius: Radius.lg, style: .continuous))
+			ExpandableTextSkeleton()
 		}
 	}
 
@@ -110,9 +112,21 @@ struct PlayerDetails: View {
 		}
 	}
 
-	private func loadRelated() async {
+	private var currentRelatedKey: RelatedKey {
+		RelatedKey(videoID: video.id, channelIDs: relatedChannelIDs)
+	}
+
+	private func loadRelated(for key: RelatedKey) async {
+		guard key != relatedKey else { return }
 		related = []
-		let videos = await RSSFeedClient.videos(channelIDs: relatedChannelIDs)
+		isLoadingRelated = true
+		defer {
+			if !Task.isCancelled {
+				isLoadingRelated = false
+				relatedKey = key
+			}
+		}
+		let videos = await ChannelFeed.videos(channelIDs: relatedChannelIDs)
 		guard !Task.isCancelled else { return }
 		let others = videos.filter { $0.id != video.id }.prefix(Self.maxRelatedVideos)
 		related = await VideoDetailsCache.shared.applyKnownDurations(to: Array(others))

@@ -92,6 +92,13 @@ actor InnerTubeClient {
 		)
 	}
 
+	/// The channel's latest uploads, with a single request: what the RSS feed has, with rough dates.
+	nonisolated func latestVideos(channelID: String) async throws -> [Video] {
+		let response = try await Self.post("browse", client: Self.web, body: ["browseId": channelID, "params": Self.videosTab])
+		let channel = InnerTubeParser.channel(id: channelID, in: response)
+		return InnerTubeParser.videoPage(in: response, channel: channel).videos
+	}
+
 	/// Only the channel's own data, with a single request.
 	nonisolated func channel(id: String) async throws -> Channel {
 		let response = try await Self.post("browse", client: Self.web, body: ["browseId": id, "params": Self.videosTab])
