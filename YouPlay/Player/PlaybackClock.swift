@@ -28,6 +28,7 @@ final class PlaybackClock {
 		}
 		return duration > 0 ? Timeline(start: 0, length: duration, position: min(currentTime, duration)) : nil
 	}
+	/// When the player gets to live or leaves it, or gets near it.
 	@ObservationIgnored var onLiveEdgeChange: (() -> Void)?
 
 	/// Measured from where live is now, which stays steady while live: up to about 6 seconds behind,
@@ -82,12 +83,11 @@ final class PlaybackClock {
 		// the thresholds back and forth while watching live.
 		let behind = seekableRange.map { liveTime(endingAt: $0.upperBound) - time } ?? 0
 		let atEdge = live && behind < Self.liveEdgeTolerance
-		if isAtLiveEdge != atEdge { isAtLiveEdge = atEdge }
 		let nearEdge = live && behind < Self.nearLiveEdgeTolerance
-		if isNearLiveEdge != nearEdge {
-			isNearLiveEdge = nearEdge
-			onLiveEdgeChange?()
-		}
+		guard isAtLiveEdge != atEdge || isNearLiveEdge != nearEdge else { return }
+		isAtLiveEdge = atEdge
+		isNearLiveEdge = nearEdge
+		onLiveEdgeChange?()
 	}
 }
 

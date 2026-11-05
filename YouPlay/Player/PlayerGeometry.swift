@@ -62,9 +62,12 @@ struct PlayerVideoEffect: ViewModifier, Animatable {
 }
 
 /// The video's rounded corners, which grow as it shrinks into the mini player.
+/// `isOpen` leaves what's on top of the video unclipped, for when the player is settled on the page,
+/// where the progress bar's thumb reaches below the video's edge.
 struct PlayerVideoClip: ViewModifier, Animatable {
 	var progress: CGFloat
 	let geometry: PlayerGeometry
+	var isOpen = false
 
 	nonisolated var animatableData: CGFloat {
 		get { progress }
@@ -74,7 +77,19 @@ struct PlayerVideoClip: ViewModifier, Animatable {
 	func body(content: Content) -> some View {
 		// The corners get scaled along with the video, so the radius is set at full size.
 		let radius = interpolate(progress, from: 0, to: Radius.lg / geometry.miniVideoScale)
-		return content.clipShape(.rect(cornerRadius: radius, style: .continuous))
+		return content.clipShape(PlayerClipShape(radius: radius, isOpen: isOpen))
+	}
+}
+
+/// Always a clip, open or not, so that switching between the two keeps the content's identity and state.
+private struct PlayerClipShape: Shape {
+	let radius: CGFloat
+	let isOpen: Bool
+
+	func path(in rect: CGRect) -> Path {
+		isOpen
+			? Path(rect.insetBy(dx: -rect.width, dy: -rect.height))
+			: Path(roundedRect: rect, cornerRadius: radius, style: .continuous)
 	}
 }
 

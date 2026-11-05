@@ -70,16 +70,21 @@ struct PlayerOverlay: View {
 				// Only the video is clipped: the progress bar sits on its bottom edge.
 				.modifier(PlayerVideoClip(progress: progress, geometry: geometry))
 				.overlay {
+					// There while the page's player is on screen or on its way, fading with the backdrop.
+					if player.isExpanded || isSettledExpanded {
+						// The thumb and the open clip go together, from the same flag, so the thumb is never clipped:
+						// the animated progress still differs from zero for a frame after the spring is done.
+						PlayerControls(isFullScreen: false, isSettled: isSettledOnPage)
+							.modifier(PlayerVideoClip(progress: progress, geometry: geometry, isOpen: isSettledOnPage))
+							.modifier(PlayerBackdropEffect(progress: progress))
+							.allowsHitTesting(player.isExpanded)
+					}
 					if !player.isExpanded {
 						Color.clear
 							.contentShape(.rect)
 							.onTapGesture { player.isExpanded = true }
-					} else if isSettledExpanded {
-						PlayerControls(isFullScreen: false)
-							.transition(.opacity)
 					}
 				}
-				.animation(Motion.standard, value: isSettledExpanded)
 				.frame(width: geometry.size.width, height: geometry.videoHeight)
 				.gesture(pan(geometry))
 				.modifier(PlayerVideoEffect(progress: progress, geometry: geometry, presented: presented))
@@ -90,6 +95,11 @@ struct PlayerOverlay: View {
 				.modifier(PlayerMiniEffect(progress: progress, geometry: geometry))
 				.allowsHitTesting(!player.isExpanded)
 		}
+	}
+
+	/// At rest on the page. Not from the first moment of a drag, before the player knows where it's going.
+	private var isSettledOnPage: Bool {
+		player.isExpanded && isSettledExpanded && progress == 0
 	}
 
 	private func pan(_ geometry: PlayerGeometry) -> VerticalPan {

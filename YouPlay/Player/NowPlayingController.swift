@@ -5,18 +5,32 @@ import UIKit
 /// Lock screen and Control Center: what's playing and the remote commands.
 @MainActor
 final class NowPlayingController {
-	private nonisolated static let skipInterval = 10.0
 	private static let refreshInterval = CMTime(seconds: 5, preferredTimescale: 1)
 
+	/// What the player does when the system asks: these go through the player model, which knows about live streams.
+	struct Actions {
+		let togglePlayback: @MainActor () -> Void
+		let play: @MainActor () -> Void
+		let pause: @MainActor () -> Void
+		let next: @MainActor () -> Void
+		let skip: @MainActor (Double) -> Void
+		/// Seconds from the start of the clock's timeline.
+		let seek: @MainActor (Double) -> Void
+	}
+
+	private nonisolated static let skipInterval = 10.0
+
 	private let player: AVPlayer
+	private let clock: PlaybackClock
 	private var video: Video?
 	private var artwork: MPMediaItemArtwork?
 	private var artworkTask: Task<Void, Never>?
 	private var timeObserver: Any?
 
-	init(player: AVPlayer, onNext: @escaping @MainActor () -> Void) {
+	init(player: AVPlayer, clock: PlaybackClock, actions: Actions) {
 		self.player = player
-		Self.configureCommands(player: player, onNext: onNext)
+		self.clock = clock
+		Self.configureCommands(actions)
 
 		// Covers duration and seeks: between refreshes the system extrapolates from the rate.
 		timeObserver = player.addPeriodicTimeObserver(forInterval: Self.refreshInterval, queue: .main) { [weak self] _ in
@@ -30,25 +44,29 @@ final class NowPlayingController {
 		update()
 
 		artworkTask?.cancel()
-		guard let url = video.thumbnailURL else { return }
+		guard let url = video.largeThumbnailURL ?? video.thumbnailURL else { return }
 		artworkTask = Task {
-			guard let image = await ImageLoader.shared.image(for: url), !Task.isCancelled else { return }
+			// The 16:9 one: the feeds' thumbnail is 4:3, with black bands built into the image.
+			guard let image = await ImageLoader.shared.image(for: url, fallback: video.thumbnailURL), !Task.isCancelled else { return }
 			artwork = Self.makeArtwork(image)
 			update()
 		}
 	}
 
+	/// Live streams show as live while watched live, and as a track of the part that can be watched again
+	/// further back, so that the system's bar moves within it.
 	func update() {
 		guard let video else { return }
 		var info: [String: Any] = [
 			MPMediaItemPropertyTitle: video.title,
 			MPMediaItemPropertyArtist: video.channelName,
-			MPNowPlayingInfoPropertyElapsedPlaybackTime: player.currentTime().seconds,
 			MPNowPlayingInfoPropertyPlaybackRate: player.rate,
 			MPNowPlayingInfoPropertyDefaultPlaybackRate: player.defaultRate,
+			MPNowPlayingInfoPropertyIsLiveStream: clock.isAtLiveEdge,
 		]
-		if let duration = player.currentItem?.duration.seconds, duration.isFinite {
-			info[MPMediaItemPropertyPlaybackDuration] = duration
+		if !clock.isAtLiveEdge, let timeline = clock.timeline {
+			info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = timeline.position
+			info[MPMediaItemPropertyPlaybackDuration] = timeline.length
 		}
 		if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
 		MPNowPlayingInfoCenter.default().nowPlayingInfo = info
@@ -66,52 +84,40 @@ final class NowPlayingController {
 		MPMediaItemArtwork(boundsSize: image.size) { _ in image }
 	}
 
-	private nonisolated static func configureCommands(
-		player: AVPlayer,
-		onNext: @escaping @MainActor () -> Void
-	) {
+	private nonisolated static func configureCommands(_ actions: Actions) {
 		let center = MPRemoteCommandCenter.shared()
-		nonisolated(unsafe) let player = player
 
 		center.playCommand.addTarget { _ in
-			Task { @MainActor in player.play() }
+			Task { @MainActor in actions.play() }
 			return .success
 		}
 		center.pauseCommand.addTarget { _ in
-			Task { @MainActor in player.pause() }
+			Task { @MainActor in actions.pause() }
 			return .success
 		}
 		center.togglePlayPauseCommand.addTarget { _ in
-			Task { @MainActor in
-				if player.timeControlStatus == .paused { player.play() } else { player.pause() }
-			}
+			Task { @MainActor in actions.togglePlayback() }
 			return .success
 		}
 		center.nextTrackCommand.addTarget { _ in
-			Task { @MainActor in onNext() }
+			Task { @MainActor in actions.next() }
 			return .success
 		}
 
 		center.skipForwardCommand.preferredIntervals = [NSNumber(value: skipInterval)]
 		center.skipForwardCommand.addTarget { _ in
-			Task { @MainActor in
-				player.seek(to: player.currentTime() + CMTime(seconds: skipInterval, preferredTimescale: 1))
-			}
+			Task { @MainActor in actions.skip(skipInterval) }
 			return .success
 		}
 		center.skipBackwardCommand.preferredIntervals = [NSNumber(value: skipInterval)]
 		center.skipBackwardCommand.addTarget { _ in
-			Task { @MainActor in
-				player.seek(to: player.currentTime() - CMTime(seconds: skipInterval, preferredTimescale: 1))
-			}
+			Task { @MainActor in actions.skip(-skipInterval) }
 			return .success
 		}
 		center.changePlaybackPositionCommand.addTarget { event in
 			guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
 			let position = event.positionTime
-			Task { @MainActor in
-				player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
-			}
+			Task { @MainActor in actions.seek(position) }
 			return .success
 		}
 	}

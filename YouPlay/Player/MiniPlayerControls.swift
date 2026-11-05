@@ -20,6 +20,7 @@ struct MiniPlayerControls: View {
 					.disabled(player.queue.isEmpty)
 			}
 		}
+		.controlSize(.small)
 	}
 
 	@ViewBuilder

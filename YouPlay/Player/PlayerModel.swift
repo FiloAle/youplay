@@ -66,9 +66,25 @@ final class PlayerModel {
 			player.defaultRate = savedRate
 			playbackRate = savedRate
 		}
-		clock.onLiveEdgeChange = { [weak self] in self?.applyRate() }
+		clock.onLiveEdgeChange = { [weak self] in
+			self?.applyRate()
+			self?.nowPlaying?.update()
+		}
 
-		nowPlaying = NowPlayingController(player: player) { [weak self] in self?.playNext() }
+		nowPlaying = NowPlayingController(player: player, clock: clock, actions: .init(
+			togglePlayback: { [weak self] in self?.togglePlayback() },
+			play: { [weak self] in self?.player.play() },
+			pause: { [weak self] in self?.player.pause() },
+			next: { [weak self] in self?.playNext() },
+			skip: { [weak self] seconds in
+				guard let self, self.canSkip(by: seconds) else { return }
+				self.skip(by: seconds)
+			},
+			seek: { [weak self] position in
+				guard let self, let timeline = self.clock.timeline else { return }
+				Task { await self.seek(to: timeline.time(at: position / timeline.length)) }
+			}
+		))
 		observePlayer()
 	}
 
@@ -111,6 +127,7 @@ final class PlayerModel {
 		let target = range.map { min(max($0.lowerBound, seconds), $0.upperBound) } ?? max(0, seconds)
 		await player.seek(to: CMTime(seconds: target, preferredTimescale: 600))
 		clock.refresh()
+		nowPlaying?.update()
 	}
 
 	/// Back to what's happening now, from further back in a live stream.

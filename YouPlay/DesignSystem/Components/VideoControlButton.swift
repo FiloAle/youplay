@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Icon in a Liquid Glass circle, readable on top of any video, with a 44 pt touch target.
-/// `.controlSize(.large)` makes it bigger, for full screen.
+/// `.controlSize(.large)` makes it bigger, for full screen, and `.small` smaller, for the mini player.
 struct VideoControlButton: View {
 	let systemName: String
 	let label: String
@@ -15,7 +15,7 @@ struct VideoControlButton: View {
 		Button(action: action) {
 			VideoControlCircle(emphasis: emphasis) {
 				Image(systemName: systemName)
-					.font(emphasis.font(isLarge: controlSize >= .large))
+					.font(emphasis.font(for: controlSize))
 					.foregroundStyle(Palette.badgeText)
 					.opacity(isEnabled ? 1 : Metrics.disabledOpacity)
 					.contentTransition(.symbolEffect(.replace))
@@ -35,8 +35,10 @@ enum VideoControlEmphasis {
 	/// Play and pause, in the middle of the video.
 	case primary
 
-	func diameter(isLarge: Bool) -> CGFloat {
-		switch (self, isLarge) {
+	func diameter(for size: ControlSize) -> CGFloat {
+		if size <= .small { return Metrics.smallVideoControl }
+		let isLarge = size >= .large
+		return switch (self, isLarge) {
 		case (.standard, false): Metrics.videoControl
 		case (.standard, true): Metrics.largeVideoControl
 		case (.secondary, false): Metrics.secondaryVideoControl
@@ -46,8 +48,10 @@ enum VideoControlEmphasis {
 		}
 	}
 
-	func font(isLarge: Bool) -> Font {
-		switch (self, isLarge) {
+	func font(for size: ControlSize) -> Font {
+		if size <= .small { return Typography.smallVideoControl }
+		let isLarge = size >= .large
+		return switch (self, isLarge) {
 		case (.standard, false): Typography.videoControl
 		case (.standard, true): Typography.largeVideoControl
 		case (.secondary, false): Typography.secondaryVideoControl
@@ -65,7 +69,7 @@ struct VideoControlCircle<Content: View>: View {
 	@Environment(\.controlSize) private var controlSize
 
 	var body: some View {
-		let diameter = emphasis.diameter(isLarge: controlSize >= .large)
+		let diameter = emphasis.diameter(for: controlSize)
 		content
 			.frame(width: diameter, height: diameter)
 			.glassEffect(.regular.interactive(), in: .circle)

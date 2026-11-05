@@ -5,6 +5,9 @@ import SwiftUI
 /// plays they hide on their own. On the page, a thin progress line stays at the bottom of the video.
 struct PlayerControls: View {
 	let isFullScreen: Bool
+	/// On the page, false while the player moves to or from the mini player: the progress bar's thumb reaches
+	/// below the video, which is clipped to rounded corners meanwhile.
+	var isSettled = true
 
 	@Environment(PlayerModel.self) private var player
 	@State private var isVisible = true
@@ -48,7 +51,7 @@ struct PlayerControls: View {
 				.allowsHitTesting(isVisible)
 			if !isFullScreen {
 				// The line rests on the video's bottom edge, inside it. The touch area reaches a little below.
-				ProgressScrubber(isActive: isVisible, position: $scrubPosition)
+				ProgressScrubber(isActive: isVisible, isThumbAllowed: isSettled, position: $scrubPosition)
 					.frame(maxHeight: .infinity, alignment: .bottom)
 					.offset(y: (Metrics.minimumTouchTarget - Metrics.progressTrack) / 2)
 			}
@@ -268,6 +271,8 @@ private struct PlaybackTime: View {
 /// A thin line while the video plays, with a thumb to drag while the controls are up.
 private struct ProgressScrubber: View {
 	let isActive: Bool
+	/// Off at once, not animated: the thumb would be clipped while it shrinks. On, it grows in.
+	var isThumbAllowed = true
 	@Binding var position: Double?
 
 	@Environment(PlayerModel.self) private var player
@@ -290,7 +295,10 @@ private struct ProgressScrubber: View {
 						.fill(Palette.accent)
 						.frame(width: thumb, height: thumb)
 						// Scaled before it's moved, so it grows where it is and not from the bar's start.
-						.scaleEffect(isActive ? 1 : 0)
+						.scaleEffect(isActive && isThumbAllowed ? 1 : 0)
+						.animation(Motion.standard, value: isActive)
+						// Grows in like when the controls show, and goes at once, before the player moves and clips it.
+						.animation(isThumbAllowed ? Motion.standard : nil, value: isThumbAllowed)
 						.offset(x: width * fraction - thumb / 2)
 				}
 				.frame(maxHeight: .infinity)
@@ -298,8 +306,7 @@ private struct ProgressScrubber: View {
 				.gesture(drag(width: width))
 			}
 			.frame(height: Metrics.minimumTouchTarget)
-			.allowsHitTesting(isActive)
-			.animation(Motion.standard, value: isActive)
+			.allowsHitTesting(isActive && isThumbAllowed)
 			.animation(Motion.standard, value: isDragging)
 		}
 	}

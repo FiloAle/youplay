@@ -32,6 +32,7 @@ enum Typography {
 	static let metadata = Font.footnote
 	static let badge = Font.caption.weight(.semibold).monospacedDigit()
 	static let videoControl = Font.footnote.weight(.semibold)
+	static let smallVideoControl = Font.caption.weight(.semibold)
 	static let prominentVideoControl = Font.title2.weight(.semibold)
 	static let secondaryVideoControl = Font.title3.weight(.semibold)
 	static let largeVideoControl = Font.title3.weight(.semibold)
@@ -59,6 +60,8 @@ enum Metrics {
 	/// Height of the navigation bar and of its buttons.
 	static let toolbarHeight: CGFloat = 44
 	static let videoControl: CGFloat = 34
+	/// In the mini player, where the video is small.
+	static let smallVideoControl: CGFloat = 28
 	static let secondaryVideoControl: CGFloat = 44
 	static let prominentVideoControl: CGFloat = 60
 	/// In full screen, where the video is much bigger.
@@ -66,7 +69,7 @@ enum Metrics {
 	static let largeSecondaryVideoControl: CGFloat = 64
 	static let largeProminentVideoControl: CGFloat = 84
 	static let progressTrack: CGFloat = 3
-	static let progressThumb: CGFloat = 14
+	static let progressThumb: CGFloat = 12
 	/// How far a finger moves on the progress bar before it counts as a drag.
 	static let scrubMinimumDistance: CGFloat = 8
 	static let disabledOpacity = 0.4
