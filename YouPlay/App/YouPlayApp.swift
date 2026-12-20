@@ -63,6 +63,7 @@ private struct AppRoot: View {
 	@State private var player: PlayerModel
 	@State private var subscriptions = SubscriptionStore()
 	@State private var home = HomeFeedModel()
+	@State private var discover = DiscoverModel()
 	@State private var router = AppRouter()
 
 	init() {
@@ -77,6 +78,7 @@ private struct AppRoot: View {
 			.environment(history)
 			.environment(subscriptions)
 			.environment(home)
+			.environment(discover)
 			.environment(router)
 			.tint(Palette.accent)
 	}

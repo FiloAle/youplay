@@ -70,7 +70,7 @@ L'app chiede tutto con `hl=it`, e YouTube traduce i titoli che hanno una traduzi
 
 **Caricamento:**
 - skeleton come in Home;
-- calcolo alla prima apertura, poi solo se sono passati più di 30 minuti;
+- calcolo all'avvio, appena è pronta la Home, poi solo se sono passati più di 30 minuti;
 - il pull-to-refresh sceglie nuovi semi;
 - scorrendo: gli altri correlati dei semi, poi semi nuovi.
 

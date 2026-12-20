@@ -1,9 +1,9 @@
 import Foundation
 import Observation
 
-/// Discover's list, loaded from the seeds `Suggestions` picks. It's worked out on the first visit and again only
-/// after a while, since the seeds are partly random and the list would change every time. Scrolling down loads
-/// more of each seed's suggestions, then new seeds.
+/// Discover's list, loaded from the seeds `Suggestions` picks. It's worked out once the home's feed is in, at launch,
+/// and again only after a while, since the seeds are partly random and the list would change every time.
+/// Scrolling down loads more of each seed's suggestions, then new seeds.
 @MainActor
 @Observable
 final class DiscoverModel {
@@ -13,6 +13,13 @@ final class DiscoverModel {
 		let videosByChannel: [String: [Video]]
 		let followed: Set<String>
 		let watched: Set<String>
+
+		@MainActor init(history: HistoryStore, home: HomeFeedModel, subscriptions: SubscriptionStore) {
+			self.history = history.recent
+			videosByChannel = home.videosByChannel
+			followed = Set(subscriptions.channels.map(\.id))
+			watched = Set(history.entries.keys)
+		}
 	}
 
 	private(set) var videos: [Video] = []
@@ -34,9 +41,10 @@ final class DiscoverModel {
 	/// A load replaces everything: whatever was running before it has nothing left to apply its result to.
 	private var latestLoad = 0
 
-	func loadIfStale(_ sources: Sources) async {
+	/// In a task of its own, which a view going away can't cancel halfway.
+	func loadIfStale(_ sources: Sources) {
 		guard !isLoading, Date.now.timeIntervalSince(loadedAt ?? .distantPast) > Self.staleInterval else { return }
-		await load(sources)
+		Task { await load(sources) }
 	}
 
 	/// New seeds and a new list, which replaces the one showing only once it's ready.

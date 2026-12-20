@@ -5,6 +5,8 @@ struct RootView: View {
 	@Environment(AppRouter.self) private var router
 	@Environment(SubscriptionStore.self) private var subscriptions
 	@Environment(HomeFeedModel.self) private var home
+	@Environment(DiscoverModel.self) private var discover
+	@Environment(HistoryStore.self) private var history
 	@State private var tabBarInset: CGFloat = 0
 
 	var body: some View {
@@ -45,6 +47,11 @@ struct RootView: View {
 		// The home's feed is the app's: Discover starts from it too.
 		.task(id: subscriptions.channels.map(\.id)) {
 			await home.load(subscriptions)
+		}
+		// Whenever the home's feed is in, so that Discover is ready before it's opened.
+		.onChange(of: home.isLoading, initial: true) {
+			guard !home.isLoading else { return }
+			discover.loadIfStale(DiscoverModel.Sources(history: history, home: home, subscriptions: subscriptions))
 		}
 		// The window is UIKit's, so SwiftUI's scene phase never changes: the app's own notification does.
 		.onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in

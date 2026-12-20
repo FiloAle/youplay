@@ -7,8 +7,8 @@ struct DiscoverScreen: View {
 	@Environment(SubscriptionStore.self) private var subscriptions
 	@Environment(HistoryStore.self) private var history
 	@Environment(HomeFeedModel.self) private var home
+	@Environment(DiscoverModel.self) private var discover
 	@Environment(AppRouter.self) private var router
-	@State private var discover = DiscoverModel()
 
 	var body: some View {
 		@Bindable var router = router
@@ -33,25 +33,10 @@ struct DiscoverScreen: View {
 			.screenTitle("Scopri")
 			.channelNavigation()
 		}
-		// The followed channels' standouts come from the home's feed: the first load waits for it.
-		.task(id: home.isLoading) {
-			guard !home.isLoading else { return }
-			await discover.loadIfStale(sources)
-		}
-		// Coming back to the tab after a while.
-		.onAppear {
-			guard !home.isLoading else { return }
-			Task { await discover.loadIfStale(sources) }
-		}
 	}
 
 	private var sources: DiscoverModel.Sources {
-		DiscoverModel.Sources(
-			history: history.recent,
-			videosByChannel: home.videosByChannel,
-			followed: Set(subscriptions.channels.map(\.id)),
-			watched: Set(history.entries.keys)
-		)
+		DiscoverModel.Sources(history: history, home: home, subscriptions: subscriptions)
 	}
 
 	@ViewBuilder
