@@ -15,9 +15,11 @@ struct RootView: View {
 
 		ZStack(alignment: .top) {
 			TabView(selection: $router.tab) {
-				Tab("Home", systemImage: "house.fill", value: AppTab.home) {
+				Tab(value: AppTab.home) {
 					HomeScreen()
 						.onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { tabBarInset = $0 }
+				} label: {
+					Label { Text("Home") } icon: { Image(uiImage: HomeIcon.image) }
 				}
 				Tab("Scopri", systemImage: "square.grid.2x2.fill", value: AppTab.discover) {
 					DiscoverScreen()
@@ -65,6 +67,19 @@ struct RootView: View {
 			Text(player.errorMessage ?? "")
 		}
 	}
+}
+
+/// The Home tab icon: Apple's private "home.fill" (the Home app's house), as in Routy.
+/// Loaded through UIKit's private lookup, so it may not pass App Store review; `house.fill` if it's missing.
+private enum HomeIcon {
+	static let image: UIImage = {
+		let lookup = NSSelectorFromString("_systemImageNamed:")
+		if (UIImage.self as AnyObject).responds(to: lookup),
+			let image = (UIImage.self as AnyObject).perform(lookup, with: "home.fill")?.takeUnretainedValue() as? UIImage {
+			return image
+		}
+		return UIImage(systemName: "house.fill") ?? UIImage()
+	}()
 }
 
 extension View {
