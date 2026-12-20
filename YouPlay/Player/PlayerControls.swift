@@ -51,7 +51,7 @@ struct PlayerControls: View {
 				.allowsHitTesting(isVisible)
 			if !isFullScreen {
 				// The line rests on the video's bottom edge, inside it. The touch area reaches a little below.
-				ProgressScrubber(isActive: isVisible, isThumbAllowed: isSettled, position: $scrubPosition)
+				ProgressScrubber(isActive: isVisible, isThumbAllowed: isSettled, isEdgeToEdge: true, position: $scrubPosition)
 					.frame(maxHeight: .infinity, alignment: .bottom)
 					.offset(y: (Metrics.minimumTouchTarget - Metrics.progressTrack) / 2)
 			}
@@ -273,6 +273,8 @@ private struct ProgressScrubber: View {
 	let isActive: Bool
 	/// Off at once, not animated: the thumb would be clipped while it shrinks. On, it grows in.
 	var isThumbAllowed = true
+	/// Square ends where the line meets the screen's edges: rounded, it would look cut off.
+	var isEdgeToEdge = false
 	@Binding var position: Double?
 
 	@Environment(PlayerModel.self) private var player
@@ -284,11 +286,12 @@ private struct ProgressScrubber: View {
 				let width = proxy.size.width
 				let fraction = position ?? timeline.fraction
 				let thumb = isDragging ? Metrics.progressThumb * 1.3 : Metrics.progressThumb
+				let line = isEdgeToEdge ? AnyShape(.rect) : AnyShape(.capsule)
 				ZStack(alignment: .leading) {
-					Capsule()
+					line
 						.fill(Palette.progressTrack)
 						.frame(height: Metrics.progressTrack)
-					Capsule()
+					line
 						.fill(Palette.accent)
 						.frame(width: width * fraction, height: Metrics.progressTrack)
 					Circle()
