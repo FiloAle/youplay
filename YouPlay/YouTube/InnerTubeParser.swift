@@ -107,6 +107,56 @@ enum InnerTubeParser {
 		)
 	}
 
+	/// The suggestions next to a video, from the desktop site, which unlike the mobile one dates them.
+	/// Only videos: playlists, Shorts and what hasn't started are left out.
+	static func relatedPage(in response: JSONValue) -> VideoPage {
+		let items = response.first("secondaryResults")?.first("results")?.array
+			?? response.first("appendContinuationItemsAction")?["continuationItems"]?.array
+			?? []
+		return VideoPage(
+			videos: items.compactMap { $0["lockupViewModel"] }.compactMap(video(fromLockup:)),
+			continuation: items.last?["continuationItemRenderer"]?.first("token")?.string
+		)
+	}
+
+	/// The channel is in the first row of the metadata, then come the views and the date, abbreviated ("4 gg fa").
+	private static func video(fromLockup lockup: JSONValue) -> Video? {
+		guard
+			lockup["contentType"]?.string == "LOCKUP_CONTENT_TYPE_VIDEO",
+			lockup.first("reelWatchEndpoint") == nil,
+			let id = lockup["contentId"]?.string,
+			let metadata = lockup["metadata"]?["lockupMetadataViewModel"],
+			let title = metadata["title"]?.text,
+			// Missing when the video has more than one channel, like a music mix.
+			let channelID = metadata["image"]?.first("browseId")?.string
+		else { return nil }
+
+		let rows = metadata.first("metadataRows")?.array.map { row in
+			row["metadataParts"]?.array.compactMap { $0["text"]?.text } ?? []
+		} ?? []
+		let parts = rows.dropFirst().flatMap(\.self)
+		let badges = lockup.all("thumbnailBadgeViewModel").compactMap { $0["text"]?.string }
+			+ lockup.all("badgeViewModel").compactMap { $0["badgeText"]?.string }
+		if (badges + parts).contains(where: isMembersOnly) { return nil }
+
+		let duration = badges.first { $0.contains(":") }
+		let isLive = badges.contains { ["diretta", "live"].contains(where: $0.lowercased().contains) }
+		// Neither a duration nor live: it hasn't started yet.
+		guard duration != nil || isLive else { return nil }
+
+		return Video(
+			id: id,
+			title: title,
+			channelID: channelID,
+			channelName: rows.first?.first ?? "",
+			thumbnailURL: lockup["contentImage"]?["thumbnailViewModel"]?["image"]?["sources"]?.largestImageURL,
+			duration: duration,
+			views: parts.first { Format.viewCount($0) != nil && Format.date(fromRelative: $0) == nil }.map(Format.views(fromShort:)),
+			publishedAt: parts.lazy.compactMap(Format.date(fromRelative:)).first,
+			isLive: isLive
+		)
+	}
+
 	/// Live ones first, then the newest by start or publication. Relative dates are the same for many videos
 	/// ("2 settimane fa"), and those keep the order they came in, which is YouTube's.
 	static func merged(_ videos: some Sequence<Video>) -> [Video] {

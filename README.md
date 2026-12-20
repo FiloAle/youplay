@@ -17,7 +17,7 @@ The app started out in Expo. That version is in the `expo-final` tag. The native
 | `YouPlay/YouTube` | InnerTube and RSS clients, parsing, models |
 | `YouPlay/Library` | Followed channels, categories, watch history, backups |
 | `YouPlay/Player` | Player, queue, drag gesture, lock screen |
-| `YouPlay/Screens` | Home, Library (followed channels and history), Search, Channel |
+| `YouPlay/Screens` | Home, Discover (suggestions from the history and the followed channels), Library (followed channels and history), Search, Channel |
 
 ## Data from the Expo app
 

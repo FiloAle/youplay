@@ -66,6 +66,11 @@ final class HomeFeedModel {
 		publish()
 	}
 
+	/// Every followed channel's videos as loaded so far, whatever the category shown.
+	var videosByChannel: [String: [Video]] {
+		feeds.mapValues(\.videos)
+	}
+
 	func loadMore() {
 		guard !isLoading, !isLoadingMore, hasMore else { return }
 		visibleCount += Self.pageSize

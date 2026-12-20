@@ -62,11 +62,32 @@ enum Format {
 		}
 	}
 
-	/// Parses InnerTube's "2 settimane fa" or "Trasmesso in streaming 3 giorni fa".
+	/// "1,1 Mld" as the desktop site abbreviates it, worded like `views(_:)`.
+	static func views(fromShort text: String) -> String {
+		guard text.first?.isNumber == true, !text.contains("visualizzazion") else { return text }
+		return text.hasSuffix("Mln") || text.hasSuffix("Mld") ? "\(text) di visualizzazioni" : "\(text) visualizzazioni"
+	}
+
+	/// The number in "1,2 Mln di visualizzazioni", "4,3K" or "1.234 visualizzazioni".
+	static func viewCount(_ text: String) -> Int? {
+		guard let match = text.firstMatch(of: /(\d[\d.]*(?:,\d+)?)\s*(K|Mln|Mld)?/) else { return nil }
+		let digits = match.1.replacingOccurrences(of: ".", with: "").replacingOccurrences(of: ",", with: ".")
+		guard let number = Double(digits) else { return nil }
+		let multiplier: Double = switch match.2 {
+		case "K": 1_000
+		case "Mln": 1_000_000
+		case "Mld": 1_000_000_000
+		default: 1
+		}
+		return Int(number * multiplier)
+	}
+
+	/// Parses InnerTube's "2 settimane fa", "Trasmesso in streaming 3 giorni fa", or the desktop site's "4 gg fa".
 	static func date(fromRelative text: String) -> Date? {
-		let units: [(Calendar.Component, [String])] = [
-			(.minute, ["minut"]), (.hour, ["ora", "ore"]), (.day, ["giorn"]),
-			(.weekOfYear, ["settiman"]), (.month, ["mes"]), (.year, ["ann"]), (.second, ["second"]),
+		// Words by how they start, abbreviations as they are.
+		let units: [(Calendar.Component, prefixes: [String], abbreviations: [String])] = [
+			(.second, ["second"], ["s", "sec"]), (.minute, ["minut"], ["min"]), (.hour, ["ora", "ore"], ["h"]),
+			(.day, ["giorn"], ["g", "gg"]), (.weekOfYear, ["settiman"], ["sett"]), (.month, ["mes"], []), (.year, ["ann"], []),
 		]
 		let lowercased = text.lowercased()
 		guard
@@ -74,7 +95,8 @@ enum Format {
 			let count = Int(match.1)
 		else { return nil }
 		let word = String(match.2)
-		guard let unit = units.first(where: { $0.1.contains(where: word.hasPrefix) })?.0 else { return nil }
+		guard let unit = units.first(where: { $0.prefixes.contains(where: word.hasPrefix) || $0.abbreviations.contains(word) })?.0
+		else { return nil }
 		// From the start of the minute, so that the same text gives the same date whichever channel answers first,
 		// and videos with equal dates keep their order.
 		let minute = Date(timeIntervalSinceReferenceDate: (Date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)

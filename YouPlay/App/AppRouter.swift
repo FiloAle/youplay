@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTab: Hashable {
-	case home, library, search
+	case home, discover, library, search
 }
 
 struct ChannelRoute: Hashable {
@@ -15,6 +15,7 @@ struct ChannelRoute: Hashable {
 final class AppRouter {
 	var tab = AppTab.home
 	var homePath: [ChannelRoute] = []
+	var discoverPath: [ChannelRoute] = []
 	var libraryPath: [ChannelRoute] = []
 	var searchPath: [ChannelRoute] = []
 
@@ -26,6 +27,7 @@ final class AppRouter {
 		withTransaction(transaction) {
 			switch tab {
 			case .home: push(route, onto: &homePath)
+			case .discover: push(route, onto: &discoverPath)
 			case .library: push(route, onto: &libraryPath)
 			case .search: push(route, onto: &searchPath)
 			}

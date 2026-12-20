@@ -3,6 +3,8 @@ import SwiftUI
 struct RootView: View {
 	@Environment(PlayerModel.self) private var player
 	@Environment(AppRouter.self) private var router
+	@Environment(SubscriptionStore.self) private var subscriptions
+	@Environment(HomeFeedModel.self) private var home
 	@State private var tabBarInset: CGFloat = 0
 
 	var body: some View {
@@ -14,6 +16,9 @@ struct RootView: View {
 				Tab("Home", systemImage: "house.fill", value: AppTab.home) {
 					HomeScreen()
 						.onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { tabBarInset = $0 }
+				}
+				Tab("Scopri", systemImage: "square.grid.2x2.fill", value: AppTab.discover) {
+					DiscoverScreen()
 				}
 				Tab("Libreria", systemImage: "rectangle.stack.fill", value: AppTab.library) {
 					LibraryScreen()
@@ -36,6 +41,14 @@ struct RootView: View {
 					.zIndex(1)
 					.allowsHitTesting(false)
 			}
+		}
+		// The home's feed is the app's: Discover starts from it too.
+		.task(id: subscriptions.channels.map(\.id)) {
+			await home.load(subscriptions)
+		}
+		// The window is UIKit's, so SwiftUI's scene phase never changes: the app's own notification does.
+		.onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+			Task { await home.reloadIfStale(subscriptions) }
 		}
 		.animation(Motion.standard, value: player.toast)
 		.sensoryFeedback(.success, trigger: player.toast) { _, new in new != nil }

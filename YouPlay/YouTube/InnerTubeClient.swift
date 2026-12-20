@@ -105,6 +105,16 @@ actor InnerTubeClient {
 		return await OriginalTitles.shared.applied(to: InnerTubeParser.videoPage(in: response, channel: channel))
 	}
 
+	/// The videos YouTube suggests next to one, in its order: the first are the closest to its subject.
+	/// The titles are as listed, translated: only the ones that get shown are worth looking up.
+	nonisolated func related(videoID: String) async throws -> VideoPage {
+		InnerTubeParser.relatedPage(in: try await Self.post("next", client: Self.web, body: ["videoId": videoID]))
+	}
+
+	nonisolated func related(continuation: String) async throws -> VideoPage {
+		InnerTubeParser.relatedPage(in: try await Self.post("next", client: Self.web, body: ["continuation": continuation]))
+	}
+
 	func stream(videoID: String) async throws -> VideoStream {
 		let visitor = try await visitorData()
 		let response = try await Self.post("player", client: Self.visionOS, visitor: visitor, body: ["videoId": videoID])

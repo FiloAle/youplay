@@ -4,7 +4,7 @@ Tre fasi, nell'ordine: ognuna usa la precedente. Un commit per fase.
 
 - [x] Fase 1: titoli originali in tutta l'app
 - [x] Fase 2: Cronologia e Libreria
-- [ ] Fase 3: Scopri
+- [x] Fase 3: Scopri
 
 ## Fase 1: titoli originali
 

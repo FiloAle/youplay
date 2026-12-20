@@ -4,7 +4,7 @@ struct HomeScreen: View {
 	@Environment(PlayerModel.self) private var player
 	@Environment(SubscriptionStore.self) private var subscriptions
 	@Environment(AppRouter.self) private var router
-	@State private var feed = HomeFeedModel()
+	@Environment(HomeFeedModel.self) private var feed
 	@State private var category: String?
 	@State private var isManagingCategories = false
 
@@ -36,14 +36,7 @@ struct HomeScreen: View {
 		// the system has no way to expand a large title that has collapsed.
 		.id(category)
 		.sheet(isPresented: $isManagingCategories) { ManageCategoriesSheet() }
-		.task(id: subscriptions.channels.map(\.id)) {
-			await feed.load(subscriptions)
-		}
 		.onChange(of: shownChannelIDs, initial: true) { feed.show(shownChannelIDs) }
-		// The window is UIKit's, so SwiftUI's scene phase never changes: the app's own notification does.
-		.onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-			Task { await feed.reloadIfStale(subscriptions) }
-		}
 		.onChange(of: subscriptions.categories) {
 			if let category, !subscriptions.categories.contains(category) { self.category = nil }
 		}
