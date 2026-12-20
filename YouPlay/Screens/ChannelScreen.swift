@@ -135,7 +135,7 @@ final class ChannelPageModel {
 		do {
 			let page = try await InnerTubeClient.shared.channelPage(id: id)
 			channel = page.channel
-			videos = page.videos
+			videos = await OriginalTitles.shared.applied(to: page.videos)
 			continuations = page.continuations
 		} catch {
 			errorMessage = error.localizedDescription

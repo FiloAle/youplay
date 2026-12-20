@@ -2,7 +2,7 @@ import Foundation
 
 struct Video: Identifiable, Hashable, Sendable {
 	let id: String
-	let title: String
+	var title: String
 	let channelID: String
 	let channelName: String
 	let thumbnailURL: URL?

@@ -52,7 +52,12 @@ struct ChannelFeed: Sendable {
 			let page = try await page
 			let feed = await feed ?? []
 			let dates = Dictionary(feed.compactMap { video in video.publishedAt.map { (video.id, $0) } }) { first, _ in first }
-			return ChannelFeed(channel: page.channel, pages: page.tabs, exactDates: dates)
+			await OriginalTitles.shared.learn(fromFeed: feed, listed: page.videos)
+			var tabs: [VideoPage] = []
+			for tab in page.tabs {
+				tabs.append(await OriginalTitles.shared.applied(to: tab))
+			}
+			return ChannelFeed(channel: page.channel, pages: tabs, exactDates: dates)
 		} catch {
 			guard let feed = await feed else { throw error }
 			let videos = await VideoDetailsCache.shared.applyKnownDurations(to: feed)

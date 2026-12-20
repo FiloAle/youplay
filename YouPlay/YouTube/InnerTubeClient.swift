@@ -70,15 +70,18 @@ actor InnerTubeClient {
 
 	nonisolated func search(_ query: String) async throws -> SearchResults {
 		let response = try await Self.post("search", client: Self.web, body: ["query": query])
-		return SearchResults(query: query, page: InnerTubeParser.searchPage(in: response))
+		let page = await OriginalTitles.shared.applied(to: InnerTubeParser.searchPage(in: response))
+		return SearchResults(query: query, page: page)
 	}
 
 	nonisolated func searchPage(continuation: String) async throws -> SearchPage {
 		let response = try await Self.post("search", client: Self.web, body: ["continuation": continuation])
-		return InnerTubeParser.searchPage(in: response)
+		return await OriginalTitles.shared.applied(to: InnerTubeParser.searchPage(in: response))
 	}
 
 	/// Videos and live streams (past, current and upcoming), merged. A channel with no live tab just adds nothing.
+	/// The titles are as YouTube lists them, translated: `OriginalTitles` needs the RSS feed to tell whether
+	/// the channel is, which is up to the caller.
 	nonisolated func channelPage(id: String) async throws -> ChannelPage {
 		async let videos = Self.post("browse", client: Self.mobileWeb, body: ["browseId": id, "params": Self.videosTab])
 		async let live = try? Self.post("browse", client: Self.mobileWeb, body: ["browseId": id, "params": Self.liveTab])
@@ -99,7 +102,7 @@ actor InnerTubeClient {
 
 	nonisolated func videos(continuation: String, channel: Channel) async throws -> VideoPage {
 		let response = try await Self.post("browse", client: Self.mobileWeb, body: ["continuation": continuation])
-		return InnerTubeParser.videoPage(in: response, channel: channel)
+		return await OriginalTitles.shared.applied(to: InnerTubeParser.videoPage(in: response, channel: channel))
 	}
 
 	func stream(videoID: String) async throws -> VideoStream {
