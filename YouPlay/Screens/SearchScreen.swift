@@ -103,7 +103,10 @@ final class SearchModel {
 	func search(_ query: String) async {
 		let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
 		guard !text.isEmpty else {
+			// A search or a page cut short by the cleared text never gets to say it's done.
 			loadMoreTask?.cancel()
+			isSearching = false
+			isLoadingMore = false
 			results = SearchResults()
 			searchedQuery = ""
 			errorMessage = nil
