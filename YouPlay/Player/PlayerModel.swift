@@ -1,5 +1,6 @@
 import AVFoundation
 import SwiftUI
+import os
 
 @MainActor
 @Observable
@@ -50,6 +51,7 @@ final class PlayerModel {
 	private var keptSubtitles: String?
 	private var loadTask: Task<Void, Never>?
 	private var bufferingTask: Task<Void, Never>?
+	private var stallTask: Task<Void, Never>?
 	private var toastTask: Task<Void, Never>?
 	private var playbackObservation: NSKeyValueObservation?
 	private var itemObservation: NSKeyValueObservation?
@@ -395,6 +397,7 @@ final class PlayerModel {
 		recorder.stop()
 		stage.exitFullScreen(animated: false)
 		loadTask?.cancel()
+		stallTask?.cancel()
 		itemObservation = nil
 		player.replaceCurrentItem(with: nil)
 		current = nil
@@ -422,6 +425,7 @@ final class PlayerModel {
 				if status == .paused { self?.recorder.save() }
 				self?.isPlaying = status != .paused
 				self?.updateBuffering(isWaiting: status == .waitingToPlayAtSpecifiedRate)
+				self?.watchForStall(isPlaying: status == .playing)
 				self?.nowPlaying?.update()
 				// iOS refuses a new rate for a live stream while it settles after a seek, so it's tried again here.
 				if status == .playing { self?.applyRate() }
@@ -452,6 +456,30 @@ final class PlayerModel {
 			if !Task.isCancelled { isBuffering = true }
 		}
 	}
+
+	/// Now and then AVPlayer says it's playing, yet stays where it is, often at the start, until something seeks.
+	/// So when the time hasn't moved for a while, a seek to the same point gets it going, as the viewer would.
+	private func watchForStall(isPlaying: Bool) {
+		stallTask?.cancel()
+		guard isPlaying else { return }
+		stallTask = Task {
+			var last = player.currentTime()
+			while !Task.isCancelled {
+				try? await Task.sleep(for: Self.stallInterval)
+				guard !Task.isCancelled else { return }
+				let time = player.currentTime()
+				if time == last {
+					Self.logger.notice("Stalled at \(time.seconds) s while playing: seeking there again")
+					await player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
+				}
+				last = player.currentTime()
+			}
+		}
+	}
+
+	/// Long enough for a playing video to have moved, even at the slowest speed.
+	private static let stallInterval = Duration.seconds(2)
+	private static let logger = Logger(subsystem: "com.filippoaleee.youplay.native", category: "player")
 
 	private func observeStatus(of item: AVPlayerItem) {
 		itemObservation = item.observe(\.status) { [weak self] item, _ in
