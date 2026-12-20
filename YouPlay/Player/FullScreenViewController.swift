@@ -11,12 +11,21 @@ final class FullScreenViewController: UIViewController {
 	private let onExit: () -> Void
 	private let orientation: UIInterfaceOrientation
 	private let backdrop = UIView()
+	/// The page's video with its controls, as on screen when full screen opens. The page's controls stay behind,
+	/// under the video as it leaves, so this copy rides on the video and fades instead.
+	private var pageSnapshot: UIView?
 
 	init(videoView: VideoView, inlineContainer: UIView, controls: some View, onExit: @escaping () -> Void) {
 		self.videoView = videoView
 		self.inlineContainer = inlineContainer
 		self.controls = UIHostingController(rootView: AnyView(controls))
 		self.onExit = onExit
+		// Taken now, before the scene turns. From the render server, so it costs no drawing.
+		pageSnapshot = inlineContainer.window?.resizableSnapshotView(
+			from: inlineContainer.convert(inlineContainer.bounds, to: nil),
+			afterScreenUpdates: false,
+			withCapInsets: .zero
+		)
 		// The side the phone is already turned to, otherwise the usual one. Device and interface sides are opposite.
 		orientation = UIDevice.current.orientation == .landscapeRight ? .landscapeLeft : .landscapeRight
 		super.init(nibName: nil, bundle: nil)
@@ -106,9 +115,33 @@ final class FullScreenViewController: UIViewController {
 		view.insertSubview(videoView, aboveSubview: backdrop)
 	}
 
-	fileprivate func setChrome(alpha: CGFloat) {
+	fileprivate func setBackdrop(alpha: CGFloat) {
 		backdrop.alpha = alpha
-		controls.view.alpha = alpha
+	}
+
+	fileprivate func hideControls() {
+		controls.view.alpha = 0
+	}
+
+	/// Puts the page's snapshot on the video, where the page had it, and fades it as the video leaves.
+	/// Call with the video at `inlinePose`.
+	fileprivate func fadePageSnapshot() {
+		guard let snapshot = pageSnapshot, let inlineContainer else { return }
+		pageSnapshot = nil
+		snapshot.frame = inlineContainer.convert(inlineContainer.bounds, to: videoView)
+		videoView.addSubview(snapshot)
+		UIView.animate(withDuration: Motion.fullScreenControlsFade, delay: 0, options: .curveEaseInOut) {
+			snapshot.alpha = 0
+		} completion: { _ in
+			snapshot.removeFromSuperview()
+		}
+	}
+
+	/// Animated on their own: see `Motion.fullScreenControlsFade`.
+	fileprivate func fadeControls(in isIn: Bool, delay: TimeInterval = 0) {
+		UIView.animate(withDuration: Motion.fullScreenControlsFade, delay: delay, options: [.beginFromCurrentState, .curveEaseInOut]) {
+			self.controls.view.alpha = isIn ? 1 : 0
+		}
 	}
 
 	// MARK: Drag to close
@@ -127,18 +160,19 @@ final class FullScreenViewController: UIViewController {
 				angle: 0,
 				scale: 1 - progress * 0.4
 			))
-			setChrome(alpha: 1 - progress)
-			controls.view.alpha = 0
+			setBackdrop(alpha: 1 - progress)
+			hideControls()
 		case .ended, .cancelled:
 			if pan.state == .ended, translation.y > 0, pan.velocity(in: view).y > 600 || progress > 0.2 {
 				dismiss(animated: true)
 			} else {
 				UIView.animate(springDuration: Motion.transitionDuration, bounce: 0) {
 					self.showVideo(at: .rest(in: self.view.bounds))
-					self.setChrome(alpha: 1)
+					self.setBackdrop(alpha: 1)
 				} completion: { _ in
 					self.settleVideo()
 				}
+				fadeControls(in: true, delay: Motion.transitionDuration - Motion.fullScreenControlsFade)
 			}
 		default:
 			break
@@ -204,15 +238,19 @@ private final class FullScreenTransition: NSObject, UIViewControllerAnimatedTran
 		context.containerView.addSubview(fullScreen.view)
 		fullScreen.view.layoutIfNeeded()
 		fullScreen.showVideo(at: fullScreen.inlinePose)
-		fullScreen.setChrome(alpha: 0)
+		fullScreen.setBackdrop(alpha: 0)
+		fullScreen.hideControls()
+		fullScreen.fadePageSnapshot()
 
 		UIView.animate(springDuration: Motion.transitionDuration, bounce: 0) {
 			fullScreen.showVideo(at: .rest(in: fullScreen.view.bounds))
-			fullScreen.setChrome(alpha: 1)
+			fullScreen.setBackdrop(alpha: 1)
 		} completion: { _ in
 			fullScreen.settleVideo()
 			context.completeTransition(!context.transitionWasCancelled)
 		}
+		// Most of the way there by then: the spring's tail is too slow to see.
+		fullScreen.fadeControls(in: true, delay: Motion.transitionDuration - Motion.fullScreenControlsFade)
 	}
 
 	private func dismiss(using context: any UIViewControllerContextTransitioning) {
@@ -229,9 +267,10 @@ private final class FullScreenTransition: NSObject, UIViewControllerAnimatedTran
 		// From wherever the video is: a drag may have moved it.
 		fullScreen.showVideo(at: fullScreen.currentPose)
 
+		fullScreen.fadeControls(in: false)
 		UIView.animate(springDuration: Motion.transitionDuration, bounce: 0) {
 			fullScreen.showVideo(at: fullScreen.inlinePose)
-			fullScreen.setChrome(alpha: 0)
+			fullScreen.setBackdrop(alpha: 0)
 		} completion: { _ in
 			context.completeTransition(!context.transitionWasCancelled)
 		}

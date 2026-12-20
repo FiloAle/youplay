@@ -92,6 +92,10 @@ enum Motion {
 	/// Of the player's transitions: expanding, collapsing, full screen.
 	static let transitionDuration: TimeInterval = 0.38
 
+	/// The full screen controls stay still while the video turns, so they're only seen once it's there:
+	/// they fade out as it leaves and in as it lands.
+	static let fullScreenControlsFade: TimeInterval = 0.12
+
 	/// Critically damped: the player settles without bouncing and keeps the speed of the finger.
 	static func player(velocity: CGFloat = 0) -> Animation {
 		.interpolatingSpring(duration: transitionDuration, bounce: 0, initialVelocity: velocity)
