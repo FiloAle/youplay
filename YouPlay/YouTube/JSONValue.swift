@@ -75,13 +75,21 @@ enum JSONValue: Sendable {
 		}
 	}
 
+	/// Loops rather than `lazy.compactMap(…).first`, which runs the closure twice for the match:
+	/// recursing, that doubles at every level, and on deep responses takes seconds.
 	func first(_ key: String) -> JSONValue? {
 		switch self {
 		case .object(let object):
 			if let value = object[key] { return value }
-			return object.values.lazy.compactMap { $0.first(key) }.first
+			for value in object.values {
+				if let match = value.first(key) { return match }
+			}
+			return nil
 		case .array(let array):
-			return array.lazy.compactMap { $0.first(key) }.first
+			for value in array {
+				if let match = value.first(key) { return match }
+			}
+			return nil
 		case .string, .number, .bool, .other:
 			return nil
 		}

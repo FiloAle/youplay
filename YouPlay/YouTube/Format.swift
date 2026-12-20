@@ -82,7 +82,7 @@ enum Format {
 		return Int(number * multiplier)
 	}
 
-	/// Parses InnerTube's "2 settimane fa", "Trasmesso in streaming 3 giorni fa", or the desktop site's "4 gg fa".
+	/// Parses InnerTube's "2 settimane fa", "Trasmesso in streaming 3 giorni fa", or the desktop site's "4 gg fa" and "2 sett. fa".
 	static func date(fromRelative text: String) -> Date? {
 		// Words by how they start, abbreviations as they are.
 		let units: [(Calendar.Component, prefixes: [String], abbreviations: [String])] = [
@@ -91,7 +91,7 @@ enum Format {
 		]
 		let lowercased = text.lowercased()
 		guard
-			let match = lowercased.firstMatch(of: /(\d+)\s+([a-zà-ú]+)\s+fa/),
+			let match = lowercased.firstMatch(of: /(\d+)\s+([a-zà-ú]+)\.?\s+fa/),
 			let count = Int(match.1)
 		else { return nil }
 		let word = String(match.2)

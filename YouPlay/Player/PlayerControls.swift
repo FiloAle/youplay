@@ -435,7 +435,12 @@ private struct RoutePicker: UIViewRepresentable {
 }
 
 private extension UIView {
+	/// A loop, like `JSONValue.first`: `lazy.compactMap(…).first` would search each level twice.
 	var firstButton: UIButton? {
-		self as? UIButton ?? subviews.lazy.compactMap(\.firstButton).first
+		if let button = self as? UIButton { return button }
+		for subview in subviews {
+			if let button = subview.firstButton { return button }
+		}
+		return nil
 	}
 }
