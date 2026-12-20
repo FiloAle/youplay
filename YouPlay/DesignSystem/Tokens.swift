@@ -74,6 +74,8 @@ enum Metrics {
 	static let scrubMinimumDistance: CGFloat = 8
 	static let disabledOpacity = 0.4
 	static let skeletonDimmedOpacity = 0.5
+	/// A video already watched, in any list but the history.
+	static let watchedOpacity = 0.7
 	/// Enough placeholder rows to fill a screen.
 	static let skeletonVideoRows = 4
 	static let skeletonRelatedRows = 2

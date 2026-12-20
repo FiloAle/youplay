@@ -3,7 +3,7 @@
 Tre fasi, nell'ordine: ognuna usa la precedente. Un commit per fase.
 
 - [x] Fase 1: titoli originali in tutta l'app
-- [ ] Fase 2: Cronologia e Libreria
+- [x] Fase 2: Cronologia e Libreria
 - [ ] Fase 3: Scopri
 
 ## Fase 1: titoli originali
@@ -37,9 +37,9 @@ L'app chiede tutto con `hl=it`, e YouTube traduce i titoli che hanno una traduzi
 
 **Libreria**, al posto di Seguiti (icona invariata):
 - titolo "Libreria", con sotto "Seguiti" o "Cronologia", come la categoria in Home;
-- primo pulsante a destra il filtro, come in Home: scelta Seguiti/Cronologia (predefinito Seguiti) e, sotto, le azioni della vista attiva;
-- su Seguiti, il pulsante opzioni di oggi resta subito a sinistra del filtro;
-- su Cronologia, nel filtro: "Sospendi cronologia" e "Cancella cronologia" (con conferma).
+- primo pulsante a destra il filtro, come in Home: scelta Seguiti/Cronologia (predefinito Seguiti);
+- subito a sinistra del filtro, il pulsante opzioni ("…") della vista attiva;
+- su Seguiti le opzioni di oggi; su Cronologia "Sospendi" (poi "Riprendi") e "Cancella" (con conferma).
 
 **Vista Cronologia:**
 - dal più recente, per giorno: Oggi, Ieri, Questa settimana, poi la data;

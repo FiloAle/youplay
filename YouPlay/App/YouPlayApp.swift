@@ -59,13 +59,21 @@ private final class PortraitHostingController: UIHostingController<AppRoot> {
 }
 
 private struct AppRoot: View {
-	@State private var player = PlayerModel()
+	@State private var history: HistoryStore
+	@State private var player: PlayerModel
 	@State private var subscriptions = SubscriptionStore()
 	@State private var router = AppRouter()
+
+	init() {
+		let history = HistoryStore()
+		_history = State(initialValue: history)
+		_player = State(initialValue: PlayerModel(history: history))
+	}
 
 	var body: some View {
 		RootView()
 			.environment(player)
+			.environment(history)
 			.environment(subscriptions)
 			.environment(router)
 			.tint(Palette.accent)

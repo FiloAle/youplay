@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum AppTab: Hashable {
-	case home, followed, search
+	case home, library, search
 }
 
 struct ChannelRoute: Hashable {
@@ -15,7 +15,7 @@ struct ChannelRoute: Hashable {
 final class AppRouter {
 	var tab = AppTab.home
 	var homePath: [ChannelRoute] = []
-	var followedPath: [ChannelRoute] = []
+	var libraryPath: [ChannelRoute] = []
 	var searchPath: [ChannelRoute] = []
 
 	/// Opens a channel in the current tab, unless it's already the page on screen, and collapses the player.
@@ -26,7 +26,7 @@ final class AppRouter {
 		withTransaction(transaction) {
 			switch tab {
 			case .home: push(route, onto: &homePath)
-			case .followed: push(route, onto: &followedPath)
+			case .library: push(route, onto: &libraryPath)
 			case .search: push(route, onto: &searchPath)
 			}
 		}

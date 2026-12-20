@@ -94,17 +94,15 @@ final class SubscriptionStore {
 		if changed { save() }
 	}
 
-	func importBackup(from url: URL) async throws {
+	func importBackup(_ data: Data) async throws {
 		isImporting = true
 		defer { isImporting = false }
-
-		let isScoped = url.startAccessingSecurityScopedResource()
-		defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
-		try await merge(Data(contentsOf: url))
+		try await merge(data)
 	}
 
-	var backup: SubscriptionExport {
-		SubscriptionExport(channels: channels, categories: categories)
+	/// The channels and categories, and the history the backup goes out with.
+	func backup(history: [HistoryEntry]) -> LibraryExport {
+		LibraryExport(channels: channels, categories: categories, history: history)
 	}
 
 	private func update(_ id: String, _ change: (inout Channel) -> Void) {
@@ -168,7 +166,7 @@ private struct LocalBackup: Codable {
 	let categories: [String]
 }
 
-/// Version 3: what gets exported, with only IDs and categories.
+/// Version 3: what gets exported, with only IDs and categories, and the history, which older backups don't have.
 private struct CompactBackup: Codable {
 	struct Entry: Codable {
 		let id: String
@@ -178,6 +176,7 @@ private struct CompactBackup: Codable {
 	var version = 3
 	let channels: [Entry]
 	let categories: [String]
+	var history: [HistoryEntry]?
 }
 
 /// Every backup format the Expo app has ever written.
@@ -200,20 +199,26 @@ private struct SubscriptionBackup {
 	}
 }
 
-struct SubscriptionExport: Transferable {
+struct LibraryExport: Transferable {
 	let channels: [Channel]
 	let categories: [String]
+	let history: [HistoryEntry]
+
+	var isEmpty: Bool {
+		channels.isEmpty && history.isEmpty
+	}
 
 	static var transferRepresentation: some TransferRepresentation {
 		DataRepresentation(exportedContentType: .json) { export in
 			let compact = CompactBackup(
 				channels: export.channels.map { .init(id: $0.id, category: $0.category) },
-				categories: export.categories
+				categories: export.categories,
+				history: export.history
 			)
 			let encoder = JSONEncoder()
 			encoder.outputFormatting = .prettyPrinted
 			return try encoder.encode(compact)
 		}
-		.suggestedFileName("youplay-canali.json")
+		.suggestedFileName("youplay-libreria.json")
 	}
 }

@@ -43,6 +43,7 @@ final class PlayerModel {
 	}
 
 	private var nowPlaying: NowPlayingController?
+	private let recorder: HistoryRecorder
 	/// The ways to play the current video still worth trying, the one playing first.
 	/// They also keep adaptive streams alive, which their assets only reference weakly.
 	private var sources: [StreamSource] = []
@@ -54,11 +55,12 @@ final class PlayerModel {
 	private var itemObservation: NSKeyValueObservation?
 	private var endObserver: NSObjectProtocol?
 
-	init() {
+	init(history: HistoryStore) {
 		let player = AVPlayer()
 		self.player = player
 		stage = VideoStage(player: player)
 		clock = PlaybackClock(player: player)
+		recorder = HistoryRecorder(history: history, player: player, clock: clock)
 
 		try? AVAudioSession.sharedInstance().setCategory(.playback)
 		player.audiovisualBackgroundPlaybackPolicy = .continuesIfPossible
@@ -223,6 +225,7 @@ final class PlayerModel {
 	// MARK: Private
 
 	private func load(_ video: Video) {
+		recorder.start(video)
 		current = video
 		description = nil
 		clearTracks()
@@ -243,6 +246,10 @@ final class PlayerModel {
 				await selectTracks(of: item)
 				try Task.checkCancellation()
 				player.replaceCurrentItem(with: item)
+				if let start = recorder.resumeTime(for: video) {
+					await player.seek(to: CMTime(seconds: start, preferredTimescale: 600))
+					try Task.checkCancellation()
+				}
 				// Faster than normal, a live stream would start from the beginning of its window, stalled.
 				// The picked speed comes back once the item is ready and known not to be live.
 				player.defaultRate = min(playbackRate, 1)
@@ -385,6 +392,7 @@ final class PlayerModel {
 	}
 
 	private func reset() {
+		recorder.stop()
 		stage.exitFullScreen(animated: false)
 		loadTask?.cancel()
 		itemObservation = nil
@@ -411,6 +419,7 @@ final class PlayerModel {
 		playbackObservation = player.observe(\.timeControlStatus, options: [.initial, .new]) { [weak self] player, _ in
 			let status = player.timeControlStatus
 			Task { @MainActor in
+				if status == .paused { self?.recorder.save() }
 				self?.isPlaying = status != .paused
 				self?.updateBuffering(isWaiting: status == .waitingToPlayAtSpecifiedRate)
 				self?.nowPlaying?.update()
@@ -423,7 +432,10 @@ final class PlayerModel {
 			object: nil,
 			queue: .main
 		) { [weak self] _ in
-			MainActor.assumeIsolated { self?.playNext() }
+			MainActor.assumeIsolated {
+				self?.recorder.finish()
+				self?.playNext()
+			}
 		}
 	}
 

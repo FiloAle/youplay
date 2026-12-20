@@ -1,12 +1,15 @@
 import SwiftUI
 
 /// A video in any list, as a full-width card: tap to play, "…" for the other actions, which long press also opens.
+/// One already watched is dimmed, except in the history, where they all are.
 struct VideoRow: View {
 	let video: Video
 	var showsChannel = true
+	var isInHistory = false
 
 	@Environment(PlayerModel.self) private var player
 	@Environment(AppRouter.self) private var router
+	@Environment(HistoryStore.self) private var history
 
 	var body: some View {
 		Button {
@@ -27,6 +30,7 @@ struct VideoRow: View {
 
 				metadata
 			}
+			.opacity(!isInHistory && history.entry(for: video.id) != nil ? Metrics.watchedOpacity : 1)
 			.contentShape(.rect)
 		}
 		.buttonStyle(RowButtonStyle())
@@ -60,6 +64,11 @@ struct VideoRow: View {
 		if showsChannel {
 			Button("Vai al canale", systemImage: "person.crop.circle") {
 				router.open(ChannelRoute(id: video.channelID, name: video.channelName), collapsing: player)
+			}
+		}
+		if isInHistory {
+			Button("Rimuovi dalla cronologia", systemImage: "minus.circle", role: .destructive) {
+				history.remove(video.id)
 			}
 		}
 	}

@@ -29,6 +29,18 @@ enum Format {
 		return "il \(date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(locale)))"
 	}
 
+	/// A day of the history: "Oggi", "Ieri", "Questa settimana", then "12 dicembre", with the year if it isn't this one.
+	static func historyDay(_ date: Date) -> String {
+		let calendar = Calendar.current
+		if calendar.isDateInToday(date) { return "Oggi" }
+		if calendar.isDateInYesterday(date) { return "Ieri" }
+		let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: .now)).day ?? 0
+		if days < 7 { return "Questa settimana" }
+		let sameYear = calendar.isDate(date, equalTo: .now, toGranularity: .year)
+		let style = Date.FormatStyle.dateTime.day().month(.wide).locale(locale)
+		return date.formatted(sameYear ? style : style.year())
+	}
+
 	static func duration(seconds: Int) -> String {
 		let (hours, minutes, rest) = (seconds / 3600, seconds % 3600 / 60, seconds % 60)
 		let tail = String(format: "%02d", rest)

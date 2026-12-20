@@ -48,10 +48,10 @@ Every list uses `contentList()`, and every row `contentRow()` or `SectionTitle`,
 | Component | Purpose |
 |---|---|
 | `RemoteImage` | Cached, downsampled image that fills its frame |
-| `VideoThumbnail` | A video's 16:9 image with duration or live badge, full size or compact |
+| `VideoThumbnail` | A video's 16:9 image with duration or live badge, and the part watched along its bottom edge, full size or compact |
 | `VideoBadge` | Duration, schedule or live label on top of a video or its image |
 | `Avatar` | Round channel image |
-| `VideoRow` | Video in any list as a full-width card, with queue and channel actions |
+| `VideoRow` | Video in any list as a full-width card, with queue and channel actions. Dimmed to `Metrics.watchedOpacity` once watched, except in the history, which also adds "Rimuovi dalla cronologia" |
 | `ChannelRow` | Channel in any list |
 | `SectionTitle` | Opens a group of rows, on every screen |
 | `screenTitle` | Large title of a main screen, with an optional gray detail on the same line |

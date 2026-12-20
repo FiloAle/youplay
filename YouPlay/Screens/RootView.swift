@@ -15,8 +15,8 @@ struct RootView: View {
 					HomeScreen()
 						.onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { tabBarInset = $0 }
 				}
-				Tab("Seguiti", systemImage: "rectangle.stack.fill", value: AppTab.followed) {
-					FollowedScreen()
+				Tab("Libreria", systemImage: "rectangle.stack.fill", value: AppTab.library) {
+					LibraryScreen()
 				}
 				Tab(value: AppTab.search, role: .search) {
 					SearchScreen()
