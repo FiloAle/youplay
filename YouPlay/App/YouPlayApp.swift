@@ -9,6 +9,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 		didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
 	) -> Bool {
 		URLCache.shared = URLCache(memoryCapacity: 20_000_000, diskCapacity: 200_000_000)
+		// The home used to start from its last feed, saved here. It now loads all of it at once, every time.
+		try? FileManager.default.removeItem(at: URL.cachesDirectory.appending(path: "home-feed.json"))
 
 		// Not from the scene delegate: iOS keeps the scene sessions of the installed version, and an update
 		// over one that had another delegate would never call this one, leaving a black screen.

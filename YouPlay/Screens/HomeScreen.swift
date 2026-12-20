@@ -4,7 +4,6 @@ struct HomeScreen: View {
 	@Environment(PlayerModel.self) private var player
 	@Environment(SubscriptionStore.self) private var subscriptions
 	@Environment(AppRouter.self) private var router
-	@Environment(\.scenePhase) private var scenePhase
 	@State private var feed = HomeFeedModel()
 	@State private var category: String?
 	@State private var isManagingCategories = false
@@ -14,15 +13,20 @@ struct HomeScreen: View {
 
 		NavigationStack(path: $router.homePath) {
 			List {
-				if videos.isEmpty && feed.isLoading && !subscriptions.channels.isEmpty {
+				if feed.videos.isEmpty && feed.isLoading && !subscriptions.channels.isEmpty {
 					ForEach(0..<Metrics.skeletonVideoRows, id: \.self) { _ in VideoRowSkeleton() }
 				} else {
-					ForEach(videos) { VideoRow(video: $0) }
+					ForEach(feed.videos) { VideoRow(video: $0) }
+					if feed.hasMore {
+						// Asks again after every page, in case the new videos still don't fill the screen.
+						VideoRowSkeleton()
+							.task(id: feed.videos.count) { feed.loadMore() }
+					}
 				}
 			}
 			.contentList()
 			.miniPlayerInset(player)
-			.refreshable { await feed.load(channelIDs: subscriptions.channels.map(\.id)) }
+			.refreshable { await feed.load(subscriptions) }
 			.overlay { emptyState }
 			.screenTitle("Home", detail: category)
 			.toolbar { filterMenu }
@@ -33,21 +37,20 @@ struct HomeScreen: View {
 		.id(category)
 		.sheet(isPresented: $isManagingCategories) { ManageCategoriesSheet() }
 		.task(id: subscriptions.channels.map(\.id)) {
-			await feed.load(channelIDs: subscriptions.channels.map(\.id))
+			await feed.load(subscriptions)
 		}
-		.onChange(of: scenePhase) { _, phase in
-			guard phase == .active else { return }
-			Task { await feed.reloadIfStale(channelIDs: subscriptions.channels.map(\.id)) }
+		.onChange(of: shownChannelIDs, initial: true) { feed.show(shownChannelIDs) }
+		// The window is UIKit's, so SwiftUI's scene phase never changes: the app's own notification does.
+		.onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+			Task { await feed.reloadIfStale(subscriptions) }
 		}
 		.onChange(of: subscriptions.categories) {
 			if let category, !subscriptions.categories.contains(category) { self.category = nil }
 		}
 	}
 
-	private var videos: [Video] {
-		let followed = subscriptions.channels.filter { category == nil || $0.category == category }
-		let ids = Set(followed.map(\.id))
-		return feed.videos.filter { ids.contains($0.channelID) }
+	private var shownChannelIDs: [String] {
+		subscriptions.channels.filter { category == nil || $0.category == category }.map(\.id)
 	}
 
 	@ViewBuilder
@@ -58,11 +61,11 @@ struct HomeScreen: View {
 				systemImage: "house",
 				description: Text("Segui qualche canale per vederne gli ultimi video qui.")
 			)
-		} else if videos.isEmpty && !feed.isLoading {
+		} else if feed.videos.isEmpty && !feed.isLoading && !feed.hasMore {
 			ContentUnavailableView(
-				"Nessun video recente",
+				"Nessun video",
 				systemImage: "play.rectangle",
-				description: Text("Qui trovi i video dell'ultima settimana.")
+				description: Text("Qui trovi i video dei canali che segui, dal più recente.")
 			)
 		}
 	}

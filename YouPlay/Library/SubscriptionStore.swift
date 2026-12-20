@@ -69,15 +69,29 @@ final class SubscriptionStore {
 
 	/// Updates names, avatars and subscriber counts. Channels that fail keep their current data.
 	func refresh() async {
-		let fetched = await Self.fetchChannels(ids: channels.map(\.id))
-		for channel in fetched {
-			update(channel.id) {
-				let category = $0.category
-				$0 = channel
-				$0.category = category
+		updateDetails(await Self.fetchChannels(ids: channels.map(\.id)))
+	}
+
+	/// Names, avatars and subscriber counts as YouTube has them now. Categories stay, and so does what YouTube left out.
+	func updateDetails(_ fetched: [Channel]) {
+		var changed = false
+		for channel in fetched where !channel.name.isEmpty {
+			update(channel.id) { current in
+				let updated = Channel(
+					id: current.id,
+					name: channel.name,
+					thumbnail: channel.thumbnail ?? current.thumbnail,
+					subscribers: channel.subscribers ?? current.subscribers,
+					description: channel.description ?? current.description,
+					category: current.category
+				)
+				if updated != current {
+					current = updated
+					changed = true
+				}
 			}
 		}
-		save()
+		if changed { save() }
 	}
 
 	func importBackup(from url: URL) async throws {

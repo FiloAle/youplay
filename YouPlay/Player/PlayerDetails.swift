@@ -126,10 +126,10 @@ struct PlayerDetails: View {
 				relatedKey = key
 			}
 		}
-		let videos = await ChannelFeed.videos(channelIDs: relatedChannelIDs)
+		let feeds = await ChannelFeed.load(channelIDs: key.channelIDs)
+		let videos = InnerTubeParser.merged(key.channelIDs.flatMap { feeds[$0]?.videos ?? [] })
 		guard !Task.isCancelled else { return }
-		let others = videos.filter { $0.id != video.id }.prefix(Self.maxRelatedVideos)
-		related = await VideoDetailsCache.shared.applyKnownDurations(to: Array(others))
+		related = Array(videos.filter { $0.id != video.id }.prefix(Self.maxRelatedVideos))
 	}
 }
 

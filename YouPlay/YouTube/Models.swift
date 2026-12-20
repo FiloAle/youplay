@@ -1,6 +1,6 @@
 import Foundation
 
-struct Video: Identifiable, Hashable, Codable, Sendable {
+struct Video: Identifiable, Hashable, Sendable {
 	let id: String
 	let title: String
 	let channelID: String
@@ -10,6 +10,12 @@ struct Video: Identifiable, Hashable, Codable, Sendable {
 	var views: String?
 	var publishedAt: Date?
 	var scheduledAt: Date?
+	var isLive = false
+
+	/// Where it goes in a list sorted newest first: live ones on top, upcoming ones by their start.
+	var sortDate: Date {
+		isLive ? .distantFuture : scheduledAt ?? publishedAt ?? .distantPast
+	}
 
 	/// 1280 pixels wide, which the feeds don't report. A few old videos don't have it.
 	var largeThumbnailURL: URL? {
@@ -33,8 +39,16 @@ struct Channel: Identifiable, Hashable, Codable, Sendable {
 
 struct ChannelPage: Sendable {
 	let channel: Channel
-	let videos: [Video]
-	let continuations: [String]
+	/// The first page of the videos tab and of the live tab, each newest first.
+	let tabs: [VideoPage]
+
+	var videos: [Video] {
+		InnerTubeParser.merged(tabs.flatMap(\.videos))
+	}
+
+	var continuations: [String] {
+		tabs.compactMap(\.continuation)
+	}
 }
 
 struct VideoPage: Sendable {

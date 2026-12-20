@@ -1,110 +1,115 @@
 import Foundation
 import Observation
 
-/// Latest videos of the followed channels. Starts from the last feed on disk and fills up channel by channel.
+/// The followed channels' videos, newest first, with no end. Every channel is fetched at once and the feed changes
+/// in one go, so it never reshuffles while it fills up.
+///
+/// A video only shows once every channel has reached its date: a channel that uploads a lot covers less time
+/// with each page, and a video further down could still be missing from it. Scrolling down reveals what's already
+/// loaded, and loads the next page only of the channels that haven't gone back far enough.
 @MainActor
 @Observable
 final class HomeFeedModel {
 	private(set) var videos: [Video] = []
-	private(set) var isLoading = false
+	/// From the start, so the empty state doesn't show before the first load.
+	private(set) var isLoading = true
+	private(set) var isLoadingMore = false
+	private(set) var hasMore = false
 
-	private nonisolated static let fileURL = URL.cachesDirectory.appending(path: "home-feed.json")
-	private nonisolated static let recentWindow: TimeInterval = 7 * 24 * 3600
-	private nonisolated static let maxConcurrentRequests = 6
+	private static let pageSize = 30
+	private static let minimumReloadInterval: TimeInterval = 60
+	/// Each round brings every late channel one page further. The limit only guards against a tab that never ends.
+	private nonisolated static let maxRounds = 10
 
-	private nonisolated static let minimumReloadInterval: TimeInterval = 60
-
-	private var videosByChannel: [String: [Video]] = [:]
-	private var liveIDs: Set<String> = []
-	/// Upcoming premieres and lives. The feed dates them when they were created, not when they start.
-	private var scheduled: [String: Date] = [:]
+	private var feeds: [String: ChannelFeed] = [:]
+	private var shownChannelIDs: [String] = []
+	private var visibleCount = pageSize
 	private var loadedAt: Date?
+	/// A load replaces everything: whatever was running before it has nothing left to apply its result to.
+	private var latestLoad = 0
 
-	init() {
-		guard
-			let data = try? Data(contentsOf: Self.fileURL),
-			let cached = try? JSONDecoder().decode([String: [Video]].self, from: data)
-		else { return }
-		videosByChannel = cached
+	/// All the followed channels, or those of a category. It starts again from the newest.
+	func show(_ channelIDs: [String]) {
+		guard channelIDs != shownChannelIDs else { return }
+		shownChannelIDs = channelIDs
+		visibleCount = Self.pageSize
 		publish()
 	}
 
 	/// When the app comes back, unless it was just loaded.
-	func reloadIfStale(channelIDs: [String]) async {
+	func reloadIfStale(_ subscriptions: SubscriptionStore) async {
 		guard !isLoading, Date.now.timeIntervalSince(loadedAt ?? .distantPast) > Self.minimumReloadInterval else { return }
-		await load(channelIDs: channelIDs)
+		await load(subscriptions)
 	}
 
-	func load(channelIDs: [String]) async {
+	/// The channels' pages come with their names, avatars and subscribers, which keep the followed ones up to date.
+	/// As many videos as were showing come back, so the list doesn't shrink under the finger.
+	func load(_ subscriptions: SubscriptionStore) async {
+		let channelIDs = subscriptions.channels.map(\.id)
 		loadedAt = .now
 		isLoading = true
-		defer { isLoading = false }
+		latestLoad += 1
+		let load = latestLoad
 
-		// A channel that fails keeps the videos it already had.
-		videosByChannel = videosByChannel.filter { channelIDs.contains($0.key) }
-		publish()
-
-		await withTaskGroup(of: (String, [Video]?).self) { group in
-			var pending = channelIDs.makeIterator()
-
-			func addNext() {
-				guard let id = pending.next() else { return }
-				group.addTask { (id, await Self.recentVideos(channelID: id)) }
-			}
-			for _ in 0..<Self.maxConcurrentRequests { addNext() }
-
-			while let (id, videos) = await group.next() {
-				if let videos {
-					videosByChannel[id] = videos
-					publish()
-				}
-				addNext()
-			}
+		var fetched = await ChannelFeed.load(channelIDs: channelIDs)
+		guard load == latestLoad else { return }
+		subscriptions.updateDetails(fetched.values.compactMap(\.channel))
+		// A channel that fails keeps what it had.
+		for id in channelIDs where fetched[id] == nil {
+			fetched[id] = feeds[id]
 		}
-		save()
-		await updateBroadcasts()
+
+		let filled = await Self.filled(fetched.filter { shownChannelIDs.contains($0.key) }, to: visibleCount)
+		guard load == latestLoad else { return }
+		feeds = fetched.merging(filled) { $1 }
+		isLoading = false
+		publish()
 	}
 
-	/// The feeds don't say what's live or still to start. Only a video with no known duration can be,
-	/// and after the first load those are few. Live ones go first, upcoming ones where their start puts them.
-	private func updateBroadcasts() async {
-		let candidates = videosByChannel.values.joined().filter { $0.duration == nil }.map(\.id)
-		await withTaskGroup(of: (String, VideoDetails?).self) { group in
-			for id in candidates {
-				group.addTask { (id, await VideoDetailsCache.shared.details(for: id)) }
-			}
-			for await (id, details) in group {
-				guard let details else { continue }
-				let isLive = details.isLive
-				guard isLive != liveIDs.contains(id) || details.scheduledAt != scheduled[id] else { continue }
-				if isLive { liveIDs.insert(id) } else { liveIDs.remove(id) }
-				scheduled[id] = details.scheduledAt
-				publish()
-			}
+	func loadMore() {
+		guard !isLoading, !isLoadingMore, hasMore else { return }
+		visibleCount += Self.pageSize
+		isLoadingMore = true
+		let load = latestLoad
+		let shown = feeds.filter { shownChannelIDs.contains($0.key) }
+
+		Task {
+			let filled = await Self.filled(shown, to: visibleCount)
+			isLoadingMore = false
+			guard load == latestLoad else { return }
+			feeds.merge(filled) { $1 }
+			publish()
 		}
 	}
 
 	private func publish() {
-		let all = videosByChannel.values.flatMap(\.self).map { video in
-			var video = video
-			if let start = scheduled[video.id] { video.scheduledAt = start }
-			return video
-		}
-		let merged = InnerTubeParser.merged(all)
-		videos = merged.filter { liveIDs.contains($0.id) } + merged.filter { !liveIDs.contains($0.id) }
+		// In the order of the channels, so videos that tie (like the ones that are live) don't swap at every load.
+		let shown = shownChannelIDs.compactMap { feeds[$0] }
+		let completeSince = shown.map(\.completeSince).max() ?? .distantPast
+		let certain = InnerTubeParser.merged(shown.flatMap(\.videos)).filter { $0.sortDate >= completeSince }
+		videos = Array(certain.prefix(visibleCount))
+		hasMore = certain.count > visibleCount || shown.contains { $0.hasMorePages }
 	}
 
-	private func save() {
-		let data = try? JSONEncoder().encode(videosByChannel)
-		Task.detached(priority: .utility) {
-			try? data?.write(to: Self.fileURL, options: .atomic)
-		}
-	}
+	/// Loads further pages until `count` videos are certain: the channels that haven't reached the date of the
+	/// `count`-th video load their next page, all at once, until none is behind.
+	private nonisolated static func filled(_ feeds: [String: ChannelFeed], to count: Int) async -> [String: ChannelFeed] {
+		var feeds = feeds
+		for _ in 0..<maxRounds {
+			let all = InnerTubeParser.merged(feeds.values.flatMap(\.videos))
+			let target = all.count >= count ? all[count - 1].sortDate : .distantPast
+			let late = feeds.filter { $0.value.needsMore(reaching: target) }
+			guard !late.isEmpty else { break }
 
-	private nonisolated static func recentVideos(channelID: String) async -> [Video]? {
-		guard let videos = try? await ChannelFeed.videos(channelID: channelID) else { return nil }
-		let oldest = Date.now.addingTimeInterval(-recentWindow)
-		let recent = videos.filter { ($0.publishedAt ?? .distantPast) >= oldest }
-		return await VideoDetailsCache.shared.applyKnownDurations(to: recent)
+			await withTaskGroup(of: (String, ChannelFeed).self) { group in
+				for (id, feed) in late {
+					group.addTask { (id, await feed.loadingMore(reaching: target)) }
+				}
+				for await (id, feed) in group {
+					feeds[id] = feed
+				}
+			}
+		}
+		return feeds
 	}
 }

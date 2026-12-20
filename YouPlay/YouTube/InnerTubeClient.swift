@@ -35,9 +35,18 @@ actor InnerTubeClient {
 		}
 	}
 
+	/// Requests give up after this long without data, so a stuck channel can't hold up the whole home.
+	static let timeout: TimeInterval = 10
+
 	private static let web = Client(
 		["clientName": "WEB", "clientVersion": "2.20260623.01.00"],
 		userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
+	)
+
+	// Channel tabs at a third of the desktop size, with durations, live and upcoming badges, and exact start times.
+	private static let mobileWeb = Client(
+		["clientName": "MWEB", "clientVersion": "2.20260620.01.00"],
+		userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 	)
 
 	// Adaptive HLS up to 4K, which AVPlayer plays as is, and the separate formats with direct URLs. Requires visitor data.
@@ -69,38 +78,27 @@ actor InnerTubeClient {
 		return InnerTubeParser.searchPage(in: response)
 	}
 
-	/// Videos and past live streams, merged. A channel with no live tab just adds nothing.
+	/// Videos and live streams (past, current and upcoming), merged. A channel with no live tab just adds nothing.
 	nonisolated func channelPage(id: String) async throws -> ChannelPage {
-		async let videos = Self.post("browse", client: Self.web, body: ["browseId": id, "params": Self.videosTab])
-		async let live = try? Self.post("browse", client: Self.web, body: ["browseId": id, "params": Self.liveTab])
+		async let videos = Self.post("browse", client: Self.mobileWeb, body: ["browseId": id, "params": Self.videosTab])
+		async let live = try? Self.post("browse", client: Self.mobileWeb, body: ["browseId": id, "params": Self.liveTab])
 
 		let videosResponse = try await videos
 		let channel = InnerTubeParser.channel(id: id, in: videosResponse)
 		let tabs = [videosResponse, await live].compactMap(\.self).map {
 			InnerTubeParser.videoPage(in: $0, channel: channel)
 		}
-		return ChannelPage(
-			channel: channel,
-			videos: InnerTubeParser.merged(tabs.flatMap(\.videos)),
-			continuations: tabs.compactMap(\.continuation)
-		)
-	}
-
-	/// The channel's latest uploads, with a single request: what the RSS feed has, with rough dates.
-	nonisolated func latestVideos(channelID: String) async throws -> [Video] {
-		let response = try await Self.post("browse", client: Self.web, body: ["browseId": channelID, "params": Self.videosTab])
-		let channel = InnerTubeParser.channel(id: channelID, in: response)
-		return InnerTubeParser.videoPage(in: response, channel: channel).videos
+		return ChannelPage(channel: channel, tabs: tabs)
 	}
 
 	/// Only the channel's own data, with a single request.
 	nonisolated func channel(id: String) async throws -> Channel {
-		let response = try await Self.post("browse", client: Self.web, body: ["browseId": id, "params": Self.videosTab])
+		let response = try await Self.post("browse", client: Self.mobileWeb, body: ["browseId": id, "params": Self.videosTab])
 		return InnerTubeParser.channel(id: id, in: response)
 	}
 
 	nonisolated func videos(continuation: String, channel: Channel) async throws -> VideoPage {
-		let response = try await Self.post("browse", client: Self.web, body: ["continuation": continuation])
+		let response = try await Self.post("browse", client: Self.mobileWeb, body: ["continuation": continuation])
 		return InnerTubeParser.videoPage(in: response, channel: channel)
 	}
 
@@ -150,6 +148,7 @@ actor InnerTubeClient {
 
 		var request = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/\(endpoint)?prettyPrint=false")!)
 		request.httpMethod = "POST"
+		request.timeoutInterval = timeout
 		request.httpBody = try JSONSerialization.data(withJSONObject: payload)
 		request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 		request.setValue(client.userAgent, forHTTPHeaderField: "User-Agent")

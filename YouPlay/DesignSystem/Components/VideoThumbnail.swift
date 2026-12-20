@@ -21,7 +21,7 @@ struct VideoThumbnail: View {
 	}
 
 	private var isLive: Bool {
-		details?.isLive == true
+		video.isLive || details?.isLive == true
 	}
 
 	private var badge: String? {
@@ -32,7 +32,7 @@ struct VideoThumbnail: View {
 
 	/// Waits a moment so that rows scrolled past quickly don't cause any request.
 	private func loadDetailsIfNeeded() async {
-		guard video.duration == nil, video.scheduledAt == nil else { return }
+		guard video.duration == nil, video.scheduledAt == nil, !video.isLive else { return }
 		try? await Task.sleep(for: .milliseconds(150))
 		guard !Task.isCancelled else { return }
 		details = await VideoDetailsCache.shared.details(for: video.id)

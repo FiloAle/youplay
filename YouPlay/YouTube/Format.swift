@@ -63,19 +63,9 @@ enum Format {
 		else { return nil }
 		let word = String(match.2)
 		guard let unit = units.first(where: { $0.1.contains(where: word.hasPrefix) })?.0 else { return nil }
-		return Calendar.current.date(byAdding: unit, value: -count, to: .now)
-	}
-
-	/// Parses "Programmato per il giorno 25/09/26, 16:00" and "Première: 25/09/26, 16:00".
-	static func date(fromScheduled text: String) -> Date? {
-		let lowercased = text.lowercased()
-		guard
-			["programmat", "première", "premiere"].contains(where: lowercased.contains),
-			let match = lowercased.firstMatch(of: /(\d{1,2})\/(\d{1,2})\/(\d{2,4}),?\s*(\d{1,2}):(\d{2})/),
-			let day = Int(match.1), let month = Int(match.2), let rawYear = Int(match.3),
-			let hour = Int(match.4), let minute = Int(match.5)
-		else { return nil }
-		let year = rawYear < 100 ? 2000 + rawYear : rawYear
-		return Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))
+		// From the start of the minute, so that the same text gives the same date whichever channel answers first,
+		// and videos with equal dates keep their order.
+		let minute = Date(timeIntervalSinceReferenceDate: (Date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+		return Calendar.current.date(byAdding: unit, value: -count, to: minute)
 	}
 }

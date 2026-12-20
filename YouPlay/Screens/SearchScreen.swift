@@ -5,6 +5,7 @@ struct SearchScreen: View {
 	@Environment(AppRouter.self) private var router
 	@State private var query = ""
 	@State private var search = SearchModel()
+	@FocusState private var isSearchFocused: Bool
 
 	var body: some View {
 		@Bindable var router = router
@@ -45,14 +46,18 @@ struct SearchScreen: View {
 			// New results start from the top.
 			.id(search.searchedQuery)
 			.contentList()
+			.scrollDismissesKeyboard(.immediately)
 			.miniPlayerInset(player)
 			.overlay { emptyState }
 			.screenTitle("Cerca")
 			.channelNavigation()
 			.searchable(text: $query, prompt: "Canali e video")
+			.searchFocused($isSearchFocused)
 			// Keeps the screen's title on screen while searching.
 			.searchPresentationToolbarBehavior(.avoidHidingContent)
 			.task(id: query) { await search.search(query) }
+			// A video that starts playing covers the results, so the keyboard has nothing left to type into.
+			.onChange(of: player.current?.id) { isSearchFocused = false }
 		}
 	}
 

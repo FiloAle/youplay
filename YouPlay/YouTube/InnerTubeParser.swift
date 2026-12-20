@@ -65,11 +65,7 @@ enum InnerTubeParser {
 		if badges.contains(where: isMembersOnly) { return nil }
 
 		let duration = renderer["lengthText"]?.text
-		let scheduledAt = renderer["upcomingEventData"]?["startTime"]?.string
-			.flatMap(TimeInterval.init)
-			.map(Date.init(timeIntervalSince1970:))
-		// Without a duration or a schedule it's live right now, which channel pages leave out too.
-		guard duration != nil || scheduledAt != nil else { return nil }
+		let scheduledAt = scheduledStart(of: renderer)
 
 		return Video(
 			id: id,
@@ -80,7 +76,9 @@ enum InnerTubeParser {
 			duration: duration,
 			views: (renderer["shortViewCountText"] ?? renderer["viewCountText"])?.text,
 			publishedAt: renderer["publishedTimeText"]?.text.flatMap(Format.date(fromRelative:)),
-			scheduledAt: scheduledAt
+			scheduledAt: scheduledAt,
+			// Without a duration or a schedule, it's live right now.
+			isLive: duration == nil && scheduledAt == nil
 		)
 	}
 
@@ -99,19 +97,25 @@ enum InnerTubeParser {
 	}
 
 	static func videoPage(in response: JSONValue, channel: Channel) -> VideoPage {
-		// The first page holds other continuations too (e.g. the "about" panel), so look inside the grid.
-		let items = response.first("richGridRenderer") ?? response.first("appendContinuationItemsAction") ?? response
+		// Only the grid: a channel with no live tab answers with its home, which holds other things.
+		guard let items = response.first("richGridRenderer") ?? response.first("appendContinuationItemsAction") else {
+			return VideoPage(videos: [], continuation: nil)
+		}
 		return VideoPage(
-			videos: items.all("lockupViewModel").compactMap { video(from: $0, channel: channel) },
+			videos: items.all("videoWithContextRenderer").compactMap { video(from: $0, channel: channel) },
 			continuation: items.all("continuationItemRenderer").last?.first("token")?.string
 		)
 	}
 
-	static func merged(_ videos: [Video]) -> [Video] {
+	/// Live ones first, then the newest by start or publication. Relative dates are the same for many videos
+	/// ("2 settimane fa"), and those keep the order they came in, which is YouTube's.
+	static func merged(_ videos: some Sequence<Video>) -> [Video] {
 		var seen = Set<String>()
 		return videos
 			.filter { seen.insert($0.id).inserted }
-			.sorted { ($0.scheduledAt ?? $0.publishedAt ?? .distantPast) > ($1.scheduledAt ?? $1.publishedAt ?? .distantPast) }
+			.enumerated()
+			.sorted { ($0.element.sortDate, $1.offset) > ($1.element.sortDate, $0.offset) }
+			.map(\.element)
 	}
 
 	static func stream(in response: JSONValue) -> VideoStream? {
@@ -185,36 +189,34 @@ enum InnerTubeParser {
 		)
 	}
 
-	private static func video(from lockup: JSONValue, channel: Channel) -> Video? {
+	/// A video of a channel tab, as the mobile site lists it.
+	private static func video(from renderer: JSONValue, channel: Channel) -> Video? {
 		guard
-			lockup["contentType"]?.string == "LOCKUP_CONTENT_TYPE_VIDEO",
-			let id = lockup["contentId"]?.string,
-			let metadata = lockup["metadata"]?["lockupMetadataViewModel"],
-			let title = metadata["title"]?.text
+			let id = renderer["videoId"]?.string,
+			let title = renderer["headline"]?.text
 		else { return nil }
 
-		let parts = metadata.all("metadataParts").flatMap(\.array).compactMap { $0["text"]?.text }
-		let badges = lockup.all("thumbnailBadgeViewModel").compactMap { $0["text"]?.string }
-			+ lockup.all("badgeViewModel").compactMap { $0["badgeText"]?.string }
-
-		if badges.contains(where: isMembersOnly) || parts.contains(where: isMembersOnly) { return nil }
-
-		let scheduledAt = parts.lazy.compactMap(Format.date(fromScheduled:)).first
-		let duration = badges.first { $0.contains(":") }
-		// Without a duration or a schedule it's live right now, which channel pages leave out.
-		guard duration != nil || scheduledAt != nil else { return nil }
+		let badges = renderer.all("metadataBadgeRenderer").flatMap { [$0["label"]?.string, $0["style"]?.string].compactMap(\.self) }
+		if badges.contains(where: isMembersOnly) { return nil }
 
 		return Video(
 			id: id,
 			title: title,
 			channelID: channel.id,
 			channelName: channel.name,
-			thumbnailURL: lockup["contentImage"]?["thumbnailViewModel"]?["image"]?["sources"]?.smallestImageURL,
-			duration: duration,
-			views: parts.first { $0.contains("visualizzazion") },
-			publishedAt: parts.lazy.compactMap(Format.date(fromRelative:)).first,
-			scheduledAt: scheduledAt
+			thumbnailURL: renderer["thumbnail"]?["thumbnails"]?.largestImageURL,
+			duration: renderer["lengthText"]?.text,
+			views: renderer["shortViewCountText"]?.text,
+			publishedAt: renderer["publishedTimeText"]?.text.flatMap(Format.date(fromRelative:)),
+			scheduledAt: scheduledStart(of: renderer),
+			isLive: renderer.first("thumbnailOverlayTimeStatusRenderer")?["style"]?.string == "LIVE"
 		)
+	}
+
+	private static func scheduledStart(of renderer: JSONValue) -> Date? {
+		renderer["upcomingEventData"]?["startTime"]?.string
+			.flatMap(TimeInterval.init)
+			.map(Date.init(timeIntervalSince1970:))
 	}
 
 	private static func isSubscriberCount(_ text: String) -> Bool {
