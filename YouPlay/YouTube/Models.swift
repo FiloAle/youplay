@@ -43,8 +43,38 @@ struct VideoPage: Sendable {
 }
 
 struct VideoStream: Sendable {
-	let url: URL
+	/// YouTube's HLS manifest: every quality, and the only way to play a live stream.
+	let manifest: URL?
+	/// The same video as separate files, for when the manifest lists playlists that don't exist.
+	let formats: [AdaptiveFormat]
 	let description: String
+}
+
+/// One of a video's adaptive streams: video or audio alone, in a fragmented MP4 indexed by a `sidx` box.
+struct AdaptiveFormat: Sendable {
+	enum Content: Sendable {
+		case video(width: Int, height: Int, frameRate: Int)
+		case audio(AudioTrack)
+	}
+
+	let url: URL
+	let codecs: String
+	let bitrate: Int
+	let content: Content
+	let initRange: ClosedRange<Int>
+	let indexRange: ClosedRange<Int>
+
+	var audioTrack: AudioTrack? {
+		if case .audio(let track) = content { track } else { nil }
+	}
+}
+
+/// A video's audio in one language: the original, or a dub.
+struct AudioTrack: Sendable {
+	let id: String
+	let name: String
+	let language: String?
+	let isOriginal: Bool
 }
 
 /// What the RSS feed doesn't say about a video.

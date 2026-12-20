@@ -8,6 +8,7 @@ enum JSONValue: Sendable {
 	case object([String: JSONValue])
 	case array([JSONValue])
 	case string(String)
+	case number(Double)
 	case bool(Bool)
 	case other
 
@@ -25,6 +26,8 @@ enum JSONValue: Sendable {
 			self = .string(string)
 		case let number as NSNumber where CFGetTypeID(number) == CFBooleanGetTypeID():
 			self = .bool(number.boolValue)
+		case let number as NSNumber:
+			self = .number(number.doubleValue)
 		default:
 			self = .other
 		}
@@ -36,6 +39,10 @@ enum JSONValue: Sendable {
 
 	var string: String? {
 		if case .string(let string) = self { string } else { nil }
+	}
+
+	var number: Double? {
+		if case .number(let number) = self { number } else { nil }
 	}
 
 	var bool: Bool {
@@ -63,7 +70,7 @@ enum JSONValue: Sendable {
 			}
 		case .array(let array):
 			for value in array { value.collect(key, into: &results) }
-		case .string, .bool, .other:
+		case .string, .number, .bool, .other:
 			break
 		}
 	}
@@ -75,7 +82,7 @@ enum JSONValue: Sendable {
 			return object.values.lazy.compactMap { $0.first(key) }.first
 		case .array(let array):
 			return array.lazy.compactMap { $0.first(key) }.first
-		case .string, .bool, .other:
+		case .string, .number, .bool, .other:
 			return nil
 		}
 	}

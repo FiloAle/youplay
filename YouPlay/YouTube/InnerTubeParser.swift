@@ -116,10 +116,61 @@ enum InnerTubeParser {
 
 	static func stream(in response: JSONValue) -> VideoStream? {
 		let streaming = response["streamingData"]
-		let manifest = streaming?["hlsManifestUrl"]?.string
-		let progressive = streaming?["formats"]?.array.compactMap { $0["url"]?.string }.last
-		guard let url = (manifest ?? progressive).flatMap(URL.init(string:)) else { return nil }
-		return VideoStream(url: url, description: response["videoDetails"]?["shortDescription"]?.string ?? "")
+		let manifest = streaming?["hlsManifestUrl"]?.string.flatMap(URL.init(string:))
+		let formats = streaming?["adaptiveFormats"]?.array.compactMap(adaptiveFormat) ?? []
+		guard manifest != nil || !formats.isEmpty else { return nil }
+		return VideoStream(
+			manifest: manifest,
+			formats: formats,
+			description: response["videoDetails"]?["shortDescription"]?.string ?? ""
+		)
+	}
+
+	/// Only what AVPlayer plays from separate files: H.264 and AAC in MP4. Live streams have no index, so they're left out.
+	private static func adaptiveFormat(from format: JSONValue) -> AdaptiveFormat? {
+		guard
+			let url = format["url"]?.string.flatMap(URL.init(string:)),
+			let mimeType = format["mimeType"]?.string,
+			let codecs = mimeType.split(separator: "\"").dropFirst().first.map(String.init),
+			let bitrate = format["bitrate"]?.number,
+			let initRange = byteRange(format["initRange"]),
+			let indexRange = byteRange(format["indexRange"])
+		else { return nil }
+
+		let content: AdaptiveFormat.Content
+		if mimeType.hasPrefix("video/mp4"), codecs.hasPrefix("avc1") {
+			guard let width = format["width"]?.number, let height = format["height"]?.number else { return nil }
+			content = .video(width: Int(width), height: Int(height), frameRate: Int(format["fps"]?.number ?? 30))
+		} else if mimeType.hasPrefix("audio/mp4"), codecs.hasPrefix("mp4a") {
+			// Without a track, it's the only audio there is.
+			let track = format["audioTrack"]
+			let id = track?["id"]?.string ?? "default"
+			content = .audio(AudioTrack(
+				id: id,
+				name: track?["displayName"]?.string ?? "Default",
+				language: track == nil ? nil : id.split(separator: ".").first.map(String.init),
+				isOriginal: track?["audioIsDefault"]?.bool ?? true
+			))
+		} else {
+			return nil
+		}
+		return AdaptiveFormat(
+			url: url,
+			codecs: codecs,
+			bitrate: Int(bitrate),
+			content: content,
+			initRange: initRange,
+			indexRange: indexRange
+		)
+	}
+
+	private static func byteRange(_ range: JSONValue?) -> ClosedRange<Int>? {
+		guard
+			let start = range?["start"]?.string.flatMap(Int.init),
+			let end = range?["end"]?.string.flatMap(Int.init),
+			start <= end
+		else { return nil }
+		return start...end
 	}
 
 	static func details(in response: JSONValue) -> VideoDetails {

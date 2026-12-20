@@ -43,7 +43,9 @@ final class PlayerModel {
 	}
 
 	private var nowPlaying: NowPlayingController?
-	private var streamURL: URL?
+	/// The ways to play the current video still worth trying, the one playing first.
+	/// They also keep adaptive streams alive, which their assets only reference weakly.
+	private var sources: [StreamSource] = []
 	private var keptSubtitles: String?
 	private var loadTask: Task<Void, Never>?
 	private var bufferingTask: Task<Void, Never>?
@@ -180,21 +182,8 @@ final class PlayerModel {
 	func setMaxQuality(_ height: Int) {
 		maxQuality = height
 		UserDefaults.standard.set(height, forKey: DefaultsKey.maxQuality)
-		guard let streamURL, let current else { return }
-
 		// AVPlayer would keep playing what it has already buffered, so the item gets replaced.
-		let previous = player.currentItem
-		let time = player.currentTime()
-		let wasPlaying = isPlaying
-		loadTask?.cancel()
-		loadTask = Task {
-			let item = makeItem(streamURL, video: current)
-			await selectTracks(of: item, keeping: previous)
-			guard !Task.isCancelled else { return }
-			player.replaceCurrentItem(with: item)
-			await player.seek(to: time)
-			if wasPlaying { player.play() }
-		}
+		if let source = sources.first { replaceItem(from: source, playing: isPlaying) }
 	}
 
 	/// Stops everything and removes the player from the screen. The queue goes too, since it's only visible in the player.
@@ -237,7 +226,7 @@ final class PlayerModel {
 		current = video
 		description = nil
 		clearTracks()
-		streamURL = nil
+		sources = []
 		isLoading = true
 		player.pause()
 		nowPlaying?.show(video)
@@ -248,8 +237,9 @@ final class PlayerModel {
 				let stream = try await InnerTubeClient.shared.stream(videoID: video.id)
 				try Task.checkCancellation()
 				description = stream.description
-				streamURL = stream.url
-				let item = makeItem(stream.url, video: video)
+				sources = stream.sources
+				guard let source = sources.first else { throw InnerTubeError.unplayable(nil) }
+				let item = makeItem(source, video: video)
 				await selectTracks(of: item)
 				try Task.checkCancellation()
 				player.replaceCurrentItem(with: item)
@@ -267,8 +257,8 @@ final class PlayerModel {
 		}
 	}
 
-	private func makeItem(_ url: URL, video: Video) -> AVPlayerItem {
-		let item = AVPlayerItem(url: url)
+	private func makeItem(_ source: StreamSource, video: Video) -> AVPlayerItem {
+		let item = AVPlayerItem(asset: source.makeAsset())
 		// Made for voices: spectral, meant for music, makes them sound metallic away from normal speed.
 		item.audioTimePitchAlgorithm = .timeDomain
 		if maxQuality > 0 {
@@ -287,10 +277,10 @@ final class PlayerModel {
 	/// the dub in the phone's language. Subtitles get selected later, by `selectSubtitles`.
 	private func selectTracks(of item: AVPlayerItem, keeping previous: AVPlayerItem? = nil) async {
 		if let audio = try? await item.asset.loadMediaSelectionGroup(for: .audible) {
-			let kept = await selectedTrackName(in: previous, for: .audible)
-			let option = audio.options.first { option in
-				if let kept { option.name == kept } else { option.name.hasSuffix("original") }
-			}
+			let keptName = await selectedTrackName(in: previous, for: .audible)
+			let kept = keptName.flatMap { name in audio.options.first { $0.name == name } }
+			// Only YouTube's manifest names the original. Adaptive streams mark it as the default instead.
+			let option = kept ?? audio.options.first { $0.name.hasSuffix("original") } ?? audio.defaultOption
 			if let option { item.select(option, in: audio) }
 		}
 		keptSubtitles = await selectedTrackName(in: previous, for: .legible)
@@ -353,6 +343,31 @@ final class PlayerModel {
 		return item.currentMediaSelection.selectedMediaOption(in: group)?.name
 	}
 
+	/// Swaps the item for one from `source`, at the same point and with the same tracks.
+	private func replaceItem(from source: StreamSource, playing: Bool) {
+		guard let current else { return }
+		let previous = player.currentItem
+		let time = player.currentTime()
+		loadTask?.cancel()
+		loadTask = Task {
+			let item = makeItem(source, video: current)
+			await selectTracks(of: item, keeping: previous)
+			guard !Task.isCancelled else { return }
+			player.replaceCurrentItem(with: item)
+			await player.seek(to: time)
+			if playing { player.play() }
+			isLoading = false
+		}
+	}
+
+	/// The item failed: the next source may still play.
+	private func playNextSource() {
+		sources = Array(sources.dropFirst())
+		guard let source = sources.first else { return fail(with: "Il player ha rifiutato lo stream video.") }
+		isLoading = true
+		replaceItem(from: source, playing: true)
+	}
+
 	private func fail(with message: String) {
 		errorMessage = message
 		moveOn()
@@ -377,7 +392,7 @@ final class PlayerModel {
 		current = nil
 		description = nil
 		clearTracks()
-		streamURL = nil
+		sources = []
 		isExpanded = false
 		isLoading = false
 		nowPlaying?.clear()
@@ -431,7 +446,8 @@ final class PlayerModel {
 			let status = item.status
 			Task { @MainActor in
 				switch status {
-				case .failed: self?.fail(with: "Il player ha rifiutato lo stream video.")
+				// Only the item playing: by now, another video may have been opened.
+				case .failed: if item === self?.player.currentItem { self?.playNextSource() }
 				case .readyToPlay:
 					self?.clock.refresh()
 					self?.applyRate()

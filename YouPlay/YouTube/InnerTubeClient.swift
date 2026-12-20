@@ -40,7 +40,7 @@ actor InnerTubeClient {
 		userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 	)
 
-	// Adaptive HLS up to 4K, which AVPlayer plays as is. Requires visitor data.
+	// Adaptive HLS up to 4K, which AVPlayer plays as is, and the separate formats with direct URLs. Requires visitor data.
 	private static let visionOS = Client(
 		[
 			"clientName": "VISIONOS",
@@ -52,12 +52,6 @@ actor InnerTubeClient {
 			"platform": "MOBILE",
 		],
 		userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
-	)
-
-	// Fallback: only a 360p progressive stream.
-	private static let android = Client(
-		["clientName": "ANDROID", "clientVersion": "20.10.38", "osName": "Android", "osVersion": "11"],
-		userAgent: "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"
 	)
 
 	private static let videosTab = "EgZ2aWRlb3PyBgQKAjoA"
@@ -112,13 +106,10 @@ actor InnerTubeClient {
 
 	func stream(videoID: String) async throws -> VideoStream {
 		let visitor = try await visitorData()
-		let hls = try await Self.post("player", client: Self.visionOS, visitor: visitor, body: ["videoId": videoID])
-		if let stream = InnerTubeParser.stream(in: hls) { return stream }
+		let response = try await Self.post("player", client: Self.visionOS, visitor: visitor, body: ["videoId": videoID])
+		if let stream = InnerTubeParser.stream(in: response) { return stream }
 
-		let progressive = try await Self.post("player", client: Self.android, visitor: visitor, body: ["videoId": videoID])
-		if let stream = InnerTubeParser.stream(in: progressive) { return stream }
-
-		let status = hls["playabilityStatus"]
+		let status = response["playabilityStatus"]
 		let reason = status?["reason"]?.string
 		if status?["status"]?.string == "LIVE_STREAM_OFFLINE" { throw InnerTubeError.notStarted(reason) }
 		throw InnerTubeError.unplayable(reason)
