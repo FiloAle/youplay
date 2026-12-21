@@ -47,6 +47,8 @@ struct SearchScreen: View {
 			.id(search.searchedQuery)
 			.contentList()
 			.scrollDismissesKeyboard(.immediately)
+			// On iOS 27 the automatic one leaves out the field floating over the results while searching.
+			.scrollEdgeEffectStyle(.soft, for: .top)
 			.miniPlayerInset(player)
 			.overlay { emptyState }
 			.screenTitle("Cerca")
