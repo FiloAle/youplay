@@ -6,6 +6,7 @@ struct SearchScreen: View {
 	@State private var query = ""
 	@State private var search = SearchModel()
 	@FocusState private var isSearchFocused: Bool
+	@State private var isScrolled = false
 	@State private var isTitleScrolledAway = false
 
 	var body: some View {
@@ -49,14 +50,17 @@ struct SearchScreen: View {
 			.contentList()
 			.scrollDismissesKeyboard(.immediately)
 			// As iOS 27 does by itself on the other screens: here it would leave the field floating over the results while searching.
+			// And only once something is under it: while searching, iOS 27 would show it at the top too.
 			.scrollEdgeEffectStyle(.hard, for: .top)
+			.scrollEdgeEffectHidden(!isScrolled, for: .top)
 			.miniPlayerInset(player)
 			.overlay { emptyState }
 			.screenTitle("Cerca")
 			// While searching, iOS 27 doesn't bring the title into the bar once the large one scrolls away, as it does
 			// otherwise: it shows here, in its place. Only then, or it would show twice.
+			.onScrollGeometryChange(for: Bool.self) { $0.scrolledDistance > 0 } action: { isScrolled = $1 }
 			.onScrollGeometryChange(for: Bool.self) { geometry in
-				geometry.contentOffset.y + geometry.contentInsets.top > UIFont.preferredFont(forTextStyle: .largeTitle).lineHeight
+				geometry.scrolledDistance > UIFont.preferredFont(forTextStyle: .largeTitle).lineHeight
 			} action: { _, isAway in
 				isTitleScrolledAway = isAway
 			}
@@ -160,5 +164,12 @@ final class SearchModel {
 			if let page { results.append(page) }
 			isLoadingMore = false
 		}
+	}
+}
+
+private extension ScrollGeometry {
+	/// From the top, where the content rests under the bars.
+	var scrolledDistance: CGFloat {
+		contentOffset.y + contentInsets.top
 	}
 }
