@@ -6,6 +6,7 @@ struct SearchScreen: View {
 	@State private var query = ""
 	@State private var search = SearchModel()
 	@FocusState private var isSearchFocused: Bool
+	@State private var isTitleScrolledAway = false
 
 	var body: some View {
 		@Bindable var router = router
@@ -47,11 +48,27 @@ struct SearchScreen: View {
 			.id(search.searchedQuery)
 			.contentList()
 			.scrollDismissesKeyboard(.immediately)
-			// On iOS 27 the automatic one leaves out the field floating over the results while searching.
-			.scrollEdgeEffectStyle(.soft, for: .top)
+			// As iOS 27 does by itself on the other screens: here it would leave the field floating over the results while searching.
+			.scrollEdgeEffectStyle(.hard, for: .top)
 			.miniPlayerInset(player)
 			.overlay { emptyState }
 			.screenTitle("Cerca")
+			// While searching, iOS 27 doesn't bring the title into the bar once the large one scrolls away, as it does
+			// otherwise: it shows here, in its place. Only then, or it would show twice.
+			.onScrollGeometryChange(for: Bool.self) { geometry in
+				geometry.contentOffset.y + geometry.contentInsets.top > UIFont.preferredFont(forTextStyle: .largeTitle).lineHeight
+			} action: { _, isAway in
+				isTitleScrolledAway = isAway
+			}
+			.toolbar {
+				ToolbarItem(placement: .principal) {
+					Text("Cerca")
+						.font(Typography.inlineTitle)
+						.foregroundStyle(Palette.textPrimary)
+						.opacity(isTitleScrolledAway ? 1 : 0)
+						.animation(Motion.standard, value: isTitleScrolledAway)
+				}
+			}
 			.channelNavigation()
 			.searchable(text: $query, prompt: "Canali e video")
 			.searchFocused($isSearchFocused)

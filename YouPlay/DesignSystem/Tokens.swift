@@ -23,6 +23,8 @@ enum Palette {
 enum Typography {
 	static let screenTitle = Font.largeTitle.bold()
 	static let screenTitleDetail = Font.largeTitle
+	/// The screen's title in the bar, once the large one has scrolled away.
+	static let inlineTitle = Font.headline
 	static let channelName = Font.title2.bold()
 	static let title = Font.title3.weight(.semibold)
 	static let sectionTitle = Font.headline
