@@ -67,8 +67,11 @@ struct SearchScreen: View {
 					Text("Cerca")
 						.font(Typography.inlineTitle)
 						.foregroundStyle(Palette.textPrimary)
+						// As the bar's own title comes in: rising from below, from blurred to sharp while it fades in.
 						.opacity(isTitleScrolledAway ? 1 : 0)
-						.animation(Motion.standard, value: isTitleScrolledAway)
+						.blur(radius: isTitleScrolledAway ? 0 : 5)
+						.offset(y: isTitleScrolledAway ? 0 : 13)
+						.animation(Motion.barTitle, value: isTitleScrolledAway)
 				}
 			}
 			.channelNavigation()

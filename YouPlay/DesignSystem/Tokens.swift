@@ -93,6 +93,9 @@ enum Radius {
 enum Motion {
 	static let standard = Animation.smooth(duration: 0.25)
 
+	/// Of a bar's title coming in or out, as iOS 27 moves its own.
+	static let barTitle = Animation.smooth(duration: 0.45)
+
 	/// Of the player's transitions: expanding, collapsing, full screen.
 	static let transitionDuration: TimeInterval = 0.38
 
